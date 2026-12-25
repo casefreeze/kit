@@ -1,0 +1,25 @@
+package contract
+
+import "context"
+
+// Reader is what anyone can ask, without a key.
+type Reader interface {
+	Config(ctx context.Context) (Config, error)
+	Case(ctx context.Context, id uint64) (Case, error)
+	OpenCases(ctx context.Context, holder string) (uint32, error)
+	Bypassed(ctx context.Context, holder string) (bool, error)
+}
+
+// Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
+// by whoever builds the client, so this package never holds a key. Not implemented yet.
+type Writer interface {
+	Freeze(ctx context.Context, officer, holder string, reason Fingerprint) (uint64, error)
+	FreezeWithOrder(ctx context.Context, officer, second, holder string, reason, order Fingerprint, court bool) (uint64, error)
+	Confirm(ctx context.Context, officer string, id uint64, order Fingerprint, court bool) error
+	ReleaseExpired(ctx context.Context, id uint64) error
+	Withdraw(ctx context.Context, officer string, id uint64) error
+	Release(ctx context.Context, officer, second string, id uint64) error
+	Clawback(ctx context.Context, officer, second string, id uint64, amount int64) error
+	Appeal(ctx context.Context, id uint64, appeal Fingerprint) error
+	Decide(ctx context.Context, id uint64, upheld bool, decision Fingerprint) error
+}

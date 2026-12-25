@@ -4,12 +4,14 @@ Thanks for helping.
 
 ## What you need
 
-- Node 24
+- Go 1.25 or newer
 
 ## Checks
 
 ```sh
-npm exec --yes --package=typescript@5.9.3 -- tsc -p tsconfig.json
+gofmt -l .        # prints nothing when all is well
+go vet ./...
+go test ./...
 ```
 
 CI runs the same things on every pull request.

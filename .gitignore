@@ -1,6 +1,4 @@
-node_modules/
-dist/
-target/
-test_snapshots/
+/casefreeze
+*.exe
 .env*
 __pycache__/
