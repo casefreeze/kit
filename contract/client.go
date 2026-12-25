@@ -23,6 +23,10 @@ type Writer interface {
 	Release(ctx context.Context, officer, second string, id uint64) error
 	Clawback(ctx context.Context, officer, second string, id uint64, amount int64) error
 	KeepAlive(ctx context.Context, id uint64) error
+	// Refreeze applies an open case again, after the holder re-created their trustline.
+	Refreeze(ctx context.Context, officer string, id uint64) error
+	// HandBack needs two officers and the reviewer, and no open case.
+	HandBack(ctx context.Context, officer, second, newAdmin string) error
 	Appeal(ctx context.Context, id uint64, appeal Fingerprint) error
 	Decide(ctx context.Context, id uint64, upheld bool, decision Fingerprint) error
 }
