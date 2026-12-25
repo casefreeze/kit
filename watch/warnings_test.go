@@ -31,7 +31,7 @@ func TestCheck(t *testing.T) {
 		{"appeal answered", answered, trustline.Revoked, 500, nil},
 		{"several at once", contract.Case{ExpiresAt: 100, Appeal: doc}, trustline.Limited, 200,
 			[]Warning{Incomplete, Expired, AppealWaiting}},
-		{"closed case", contract.Case{Closed: true, Appeal: doc}, trustline.Authorized, 500, nil},
+		{"closed case", contract.Case{Ending: contract.Released, Appeal: doc}, trustline.Authorized, 500, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Check(tt.c, tt.state, tt.now); !slices.Equal(got, tt.want) {

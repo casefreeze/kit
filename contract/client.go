@@ -6,6 +6,8 @@ import "context"
 type Reader interface {
 	Config(ctx context.Context) (Config, error)
 	Case(ctx context.Context, id uint64) (Case, error)
+	// CaseCount is how many cases were ever opened. They are numbered from 1.
+	CaseCount(ctx context.Context) (uint64, error)
 	OpenCases(ctx context.Context, holder string) (uint32, error)
 	Bypassed(ctx context.Context, holder string) (bool, error)
 }
@@ -20,6 +22,7 @@ type Writer interface {
 	Withdraw(ctx context.Context, officer string, id uint64) error
 	Release(ctx context.Context, officer, second string, id uint64) error
 	Clawback(ctx context.Context, officer, second string, id uint64, amount int64) error
+	KeepAlive(ctx context.Context, id uint64) error
 	Appeal(ctx context.Context, id uint64, appeal Fingerprint) error
 	Decide(ctx context.Context, id uint64, upheld bool, decision Fingerprint) error
 }

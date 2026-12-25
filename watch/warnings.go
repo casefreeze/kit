@@ -17,15 +17,14 @@ const (
 	Incomplete Warning = "incomplete"
 	// Expired: nobody attached an order in time and nobody has lifted the freeze yet.
 	Expired Warning = "expired"
-	// AppealWaiting: the holder appealed and has no answer. The contract keeps no appeal date, so
-	// this cannot say how long it has waited.
+	// AppealWaiting: the holder appealed and has no answer.
 	AppealWaiting Warning = "appeal waiting"
 )
 
 // Check looks at one case. now is the ledger time in seconds, and state is the holder's
 // trustline as it is now.
 func Check(c contract.Case, state trustline.State, now uint64) []Warning {
-	if c.Closed {
+	if c.Ending != contract.Open {
 		return nil
 	}
 	var found []Warning

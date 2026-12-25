@@ -18,6 +18,17 @@ type Config struct {
 	Notice uint64
 }
 
+// Ending says how a case ended.
+type Ending uint32
+
+const (
+	Open Ending = iota
+	Expired
+	Withdrawn
+	Released
+	AppealAccepted
+)
+
 // Case is one freeze and everything that happened to it.
 type Case struct {
 	Holder   string
@@ -36,5 +47,9 @@ type Case struct {
 	ExpiresAt uint64
 	Appeal    *Fingerprint
 	Decision  *Fingerprint
-	Closed    bool
+	Ending    Ending
+	// Ledger times. Zero until it happens.
+	OpenedAt   uint64
+	AppealedAt uint64
+	ClosedAt   uint64
 }
