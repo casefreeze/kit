@@ -28,7 +28,7 @@ const (
 )
 
 var reasons = map[Error]string{
-	ErrBadSetup:             "the contract was set up with values it does not accept",
+	ErrBadSetup:             "the contract does not accept those values: it needs two or more different officers, none of them the reviewer, and no time limit of zero",
 	ErrNotAnOfficer:         "that key is not an officer of this contract",
 	ErrAlreadyFrozenOutside: "the holder is already frozen, and not by this contract",
 	ErrNoSuchCase:           "there is no case with that number",
