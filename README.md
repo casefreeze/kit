@@ -2,7 +2,7 @@
 
 A command line, written in Go, for issuers and holders. Testnet only. Not audited.
 
-**Freeze, revoke, confirm, release, decide and watch work on testnet. Taking tokens back, appealing and a status command are not built yet.**
+**Setup, freeze, revoke, confirm, release, decide and watch work on testnet. Taking tokens back, appealing and a status command are not built yet.**
 
 ## The problem
 
@@ -10,6 +10,60 @@ Very little happens by itself in [CaseFreeze](https://github.com/casefreeze/cont
 asset contract leaves the holder's sell offers open until the issuer also sends a full revoke. An unconfirmed freeze
 stays until somebody lifts it. An appeal waits until the reviewer answers. An issuer using its own key to go around
 the rules goes unnoticed unless somebody looks.
+
+## `setup`: one command for the issuer
+
+Putting a token under CaseFreeze takes five transactions from the issuer. `setup` works out which of them are still
+needed, shows them, and sends them in order:
+
+| Step | Why |
+|---|---|
+| Let the issuer freeze holders and take tokens back | two flags on the issuer's account |
+| Create the token's asset contract | so a contract can act on the token |
+| Upload the rules contract's code | only the first time this code is used |
+| Create the rules contract | with your officers, reviewer and time limits |
+| Hand the token over | from now on the asset contract takes orders from the rules contract |
+
+Build the [contract](https://github.com/casefreeze/contracts) yourself with `stellar contract build`, put the
+issuer's key in `CASEFREEZE_ISSUER_KEY`, and look first:
+
+```sh
+casefreeze setup --asset FAIR --officers G...,G... --reviewer G... \
+    --wasm casefreeze.wasm --emergency-window 72h --cooldown 168h --notice 24h
+```
+
+Nothing is sent. It prints the addresses, the times in full and the steps left. Run the same command with `--yes` to
+do them. In PowerShell, put quotes around the list of officers.
+
+| Time | Meaning |
+|---|---|
+| `--emergency-window` | how long a freeze lasts when no order arrives |
+| `--cooldown` | how much longer one officer waits to freeze the same holder again |
+| `--notice` | how long after an order before tokens can be taken back |
+
+Before you use `--yes`:
+
+- **The officers, reviewer and times cannot be changed** on that contract afterwards.
+- **Giving the token back needs two officers and the reviewer together**, and no open case. The kit has no command for
+  it yet; it is the contract's `hand_back`.
+- **Holders who already trust the token keep no take-back.** Stellar applies it to trustlines made after the flag is
+  set. They can still be frozen.
+
+It checks that what you ask for is allowed and that every officer and reviewer account exists. It reads the new
+contract back and compares it with what you asked for **before** handing the token to it. If a run stops halfway, run
+the same command again: it carries on from what is on the chain. It will not take a token that another contract or
+account already runs.
+
+Run on testnet on 26 December 2026, from new accounts and code the network had not seen:
+
+| What was done | Result |
+|---|---|
+| `setup` without `--yes` | five steps listed, nothing sent |
+| `setup --yes` | flags set, token run by the rules contract, which reads back what was asked for |
+| the same command again | nothing sent |
+| again with another `--notice` | refused: the token is already run by the first contract |
+| a holder added afterwards, then `freeze` | frozen completely, and their tokens can be taken back |
+| `setup` for a token whose asset contract was made by hand | only the two missing steps were sent |
 
 ## `freeze`: both steps, then a check
 
@@ -30,7 +84,7 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 | `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `submit` |
 | `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order or `release` on one computer |
 | `CASEFREEZE_REVIEWER_KEY` | `decide` |
-| `CASEFREEZE_ISSUER_KEY` | `revoke`, and `freeze` or `submit` if you hold it |
+| `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, and `freeze` or `submit` if you hold it |
 
 Keys are never taken on the command line, where shells keep a history, and never printed.
 
@@ -187,6 +241,7 @@ schedule and alert on anything but 0. `watch` does not schedule itself.
 ```mermaid
 flowchart LR
     W[watch] --> C[chain]
+    S[setup] -->|the issuer's key| C
     F[freeze, revoke, confirm, release, decide, two-computer commands] --> C
     C -->|signed calls| R
     C -->|full revoke| L
@@ -198,6 +253,8 @@ flowchart LR
 ```text
 cmd/casefreeze/   the command line: flags and printing
 chain/            reads and changes the contract and trustlines through Stellar RPC
+setup/            what a new deployment still needs, and doing it in order
+account/          the flags of a Stellar account that matter here
 freeze/           the order of a complete freeze, and what to say when half of it fails
 casework/         confirm, release and decide: the checks before, and a look after
 watch/            the warning rules, and the scan over every case
@@ -222,9 +279,11 @@ scripts/testnet-watch.sh path/to/casefreeze.wasm
 
 It puts seven holders in every state `watch` knows and prints what `watch` should then report.
 
-To check `freeze` and `revoke` against testnet, with offers that have to disappear:
+To check `setup` against testnet from nothing, and the commands against a deployment with offers that have to
+disappear:
 
 ```sh
+scripts/testnet-setup.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 ```
@@ -233,6 +292,7 @@ scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 
 - It reads every case ever opened, one at a time. This will be slow with many cases.
 - Reading a case whose storage has been archived is not tested.
+- `setup` uploads whatever contract file you give it. Build it yourself from the source.
 - A holder that is a contract is tested against the stand-in server only, not on testnet.
 - It needs a contract that has the `config` call. Older testnet deployments do not.
 - Keys sit in environment variables. There is no hardware wallet or multisignature support.
