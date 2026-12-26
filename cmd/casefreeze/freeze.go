@@ -10,6 +10,7 @@ import (
 	"github.com/casefreeze/kit/freeze"
 	"github.com/casefreeze/kit/trustline"
 	"github.com/stellar/go-stellar-sdk/keypair"
+	"github.com/stellar/go-stellar-sdk/strkey"
 )
 
 const (
@@ -46,7 +47,7 @@ func issuerStep(ctx context.Context, client *chain.Client) (freeze.Revoker, erro
 
 func runFreeze(ctx context.Context, args []string, out, errs io.Writer) int {
 	flags, target := newFlags("freeze", errs)
-	holder := flags.String("holder", "", "account to freeze (G...)")
+	holder := flags.String("holder", "", "account or contract to freeze (G... or C...)")
 	reasonFile := flags.String("reason", "", "document saying why")
 	orderFile := flags.String("order", "", "order document; needs a second officer")
 	court := flags.Bool("court", false, "the order is from a court or agency")
@@ -115,6 +116,11 @@ func report(out, errs io.Writer, rules string, request freeze.Request, result fr
 		fmt.Fprintf(errs, "casefreeze: %v\n", err)
 	}
 	if err == nil && result.Complete() {
+		if strkey.IsValidContractAddress(request.Holder) {
+			// The asset contract's flag covers both ways, and a contract has no offers.
+			fmt.Fprintln(out, "frozen completely: the contract can neither send nor receive")
+			return exitComplete
+		}
 		fmt.Fprintln(out, "frozen completely: the holder cannot send, and earlier offers are gone")
 		return exitComplete
 	}

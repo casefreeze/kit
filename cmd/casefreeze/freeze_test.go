@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/casefreeze/kit/casework"
 	"github.com/casefreeze/kit/internal/fakerpc"
+	"github.com/casefreeze/kit/trustline"
 	"github.com/stellar/go-stellar-sdk/keypair"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -152,4 +154,31 @@ func TestFreezeMistakesSendNothingAndNeverShowAKey(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A contract has no trustline and no offers: the freeze is complete without the issuer's second step.
+func TestFreezeAndReleaseAContract(t *testing.T) {
+	s := freezing(t)
+	vault := fakerpc.Token
+	authorized := true
+	base := s.server.Call
+	s.server.Call = func(id, function string, args []xdr.ScVal) (xdr.ScVal, string) {
+		if function == "authorized" {
+			return xdr.ScVal{Type: xdr.ScValTypeScvBool, B: &authorized}, ""
+		}
+		return base(id, function, args)
+	}
+	s.server.OnSend = func(xdr.Operation) { s.open, authorized = 1, false }
+
+	code, out, errs := casefreeze("freeze", "--contract", fakerpc.Rules, "--rpc", s.server.URL,
+		"--holder", vault, "--reason", s.reason)
+	says(t, code, out, errs, exitComplete, "case 1 is open", "the contract can neither send nor receive")
+	if len(s.server.Sent) != 1 || strings.Contains(out, "offers") {
+		t.Errorf("%d transactions\n%s", len(s.server.Sent), out)
+	}
+
+	var released, problems strings.Builder
+	code = standing(&released, &problems, fakerpc.Rules, casework.Target{Case: 1, Holder: vault},
+		casework.After{Closed: true, State: trustline.Authorized}, nil)
+	says(t, code, released.String(), problems.String(), exitComplete, "the contract can send and receive again")
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/casefreeze/kit/casework"
 	"github.com/casefreeze/kit/trustline"
+	"github.com/stellar/go-stellar-sdk/strkey"
 )
 
 // confirm, release and decide act on a case that is already open.
@@ -17,7 +18,7 @@ import (
 func caseFlags(flags *flag.FlagSet) *casework.Target {
 	target := &casework.Target{}
 	flags.Uint64Var(&target.Case, "case", 0, "case number")
-	flags.StringVar(&target.Holder, "holder", "", "the holder the case is about (G...)")
+	flags.StringVar(&target.Holder, "holder", "", "the holder the case is about (G... or C...)")
 	return target
 }
 
@@ -40,6 +41,8 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 	switch {
 	case after.Closed && after.Open > 0:
 		fmt.Fprintf(out, "the holder stays frozen: %d other open case(s)\n", after.Open)
+	case after.Closed && after.State == trustline.Authorized && strkey.IsValidContractAddress(target.Holder):
+		fmt.Fprintln(out, "the contract can send and receive again")
 	case after.Closed && after.State == trustline.Authorized:
 		fmt.Fprintln(out, "the holder can send again; offers removed by the freeze do not come back")
 	case after.Closed && after.State == trustline.Missing:
