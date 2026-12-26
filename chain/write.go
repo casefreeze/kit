@@ -25,7 +25,12 @@ const (
 type Writer struct {
 	client *Client
 	keys   map[string]*keypair.Full
+	// given is the second officer's approval, signed elsewhere.
+	given *Approval
 }
+
+// countersign fills in the approvals that people other than the sender have to give.
+type countersign func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeContractArgs) error
 
 var _ contract.Freezer = (*Writer)(nil)
 
@@ -44,25 +49,31 @@ func (w *Writer) Freeze(ctx context.Context, officer, holder string, reason cont
 	if err != nil {
 		return 0, err
 	}
-	v, err := w.invoke(ctx, officer, nil, "freeze", args[0], args[1], bytesVal(reason[:]))
+	v, err := w.invoke(ctx, officer, w.signHere(), "freeze", args[0], args[1], bytesVal(reason[:]))
 	if err != nil {
 		return 0, err
 	}
 	return caseNumber("freeze", v)
 }
 
-// FreezeWithOrder opens a case that does not run out. Both officers sign.
+// FreezeWithOrder opens a case that does not run out. Both officers sign, the second either with a
+// key given here or with an approval made elsewhere.
 func (w *Writer) FreezeWithOrder(ctx context.Context, officer, second, holder string,
 	reason, order contract.Fingerprint, court bool) (uint64, error) {
 	if officer == second {
 		return 0, contract.ErrSecondOfficerNeeded
 	}
-	args, err := addresses(officer, second, holder)
+	args, err := orderedArgs(contract.OrderedFreeze{
+		Officer: officer, Second: second, Holder: holder, Reason: reason, Order: order, Court: court,
+	})
 	if err != nil {
 		return 0, err
 	}
-	v, err := w.invoke(ctx, officer, []string{second}, "freeze_with_order",
-		args[0], args[1], args[2], bytesVal(reason[:]), bytesVal(order[:]), boolVal(court))
+	approve := w.signHere(second)
+	if w.given != nil {
+		approve = w.useGiven(*w.given)
+	}
+	v, err := w.invoke(ctx, officer, approve, "freeze_with_order", args...)
 	if err != nil {
 		return 0, err
 	}
@@ -77,26 +88,38 @@ func (w *Writer) key(address string) (*keypair.Full, error) {
 	return key, nil
 }
 
-// invoke calls the rules contract. The sender pays and signs the transaction; each of approvers
-// signs an approval of this one call.
-func (w *Writer) invoke(ctx context.Context, sender string, approvers []string, function string, args ...xdr.ScVal) (xdr.ScVal, error) {
+// signHere signs the approvals of these people with the keys given to the writer.
+func (w *Writer) signHere(approvers ...string) countersign {
+	return func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeContractArgs) error {
+		signers := map[string]*keypair.Full{}
+		for _, approver := range approvers {
+			key, err := w.key(approver)
+			if err != nil {
+				return err
+			}
+			signers[approver] = key
+		}
+		latest, err := w.client.latestLedger(ctx)
+		if err != nil {
+			return err
+		}
+		return signApprovals(approvals, call, signers, latest+approvalLedgers)
+	}
+}
+
+// invoke calls the rules contract. The sender pays and signs the transaction; approve fills in
+// what others have to sign.
+func (w *Writer) invoke(ctx context.Context, sender string, approve countersign, function string, args ...xdr.ScVal) (xdr.ScVal, error) {
 	var none xdr.ScVal
 	c := w.client
 	senderKey, err := w.key(sender)
 	if err != nil {
 		return none, err
 	}
-	signers := map[string]*keypair.Full{}
-	for _, approver := range approvers {
-		if signers[approver], err = w.key(approver); err != nil {
-			return none, err
-		}
-	}
-	rules, err := addressVal(c.rules)
+	call, err := c.rulesCall(function, args...)
 	if err != nil {
 		return none, err
 	}
-	call := xdr.InvokeContractArgs{ContractAddress: *rules.Address, FunctionName: xdr.ScSymbol(function), Args: args}
 	op := &txnbuild.InvokeHostFunction{HostFunction: xdr.HostFunction{
 		Type:           xdr.HostFunctionTypeHostFunctionTypeInvokeContract,
 		InvokeContract: &call,
@@ -115,11 +138,7 @@ func (w *Writer) invoke(ctx context.Context, sender string, approvers []string, 
 	if op.Auth, err = approvalsOf(first); err != nil {
 		return none, err
 	}
-	latest, err := c.rpc.GetLatestLedger(ctx)
-	if err != nil {
-		return none, fmt.Errorf("asking the RPC server for the latest ledger: %w", err)
-	}
-	if err := signApprovals(op.Auth, call, signers, latest.Sequence+approvalLedgers); err != nil {
+	if err := approve(ctx, op.Auth, call); err != nil {
 		return none, err
 	}
 	second, err := c.simulateOp(ctx, sender, sequence, function, op)
@@ -143,6 +162,23 @@ func (w *Writer) invoke(ctx context.Context, sender string, approvers []string, 
 		return none, err
 	}
 	return returnValue(result)
+}
+
+// rulesCall is a call to the rules contract.
+func (c *Client) rulesCall(function string, args ...xdr.ScVal) (xdr.InvokeContractArgs, error) {
+	rules, err := addressVal(c.rules)
+	if err != nil {
+		return xdr.InvokeContractArgs{}, err
+	}
+	return xdr.InvokeContractArgs{ContractAddress: *rules.Address, FunctionName: xdr.ScSymbol(function), Args: args}, nil
+}
+
+func (c *Client) latestLedger(ctx context.Context) (uint32, error) {
+	latest, err := c.rpc.GetLatestLedger(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("asking the RPC server for the latest ledger: %w", err)
+	}
+	return latest.Sequence, nil
 }
 
 func (c *Client) simulateOp(ctx context.Context, source string, sequence int64, function string,

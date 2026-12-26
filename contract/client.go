@@ -12,6 +12,13 @@ type Reader interface {
 	Bypassed(ctx context.Context, holder string) (bool, error)
 }
 
+// OrderedFreeze is a freeze that carries an order, so two officers have to agree to it.
+type OrderedFreeze struct {
+	Officer, Second, Holder string
+	Reason, Order           Fingerprint
+	Court                   bool
+}
+
 // Freezer opens cases. It returns the new case's number.
 type Freezer interface {
 	Freeze(ctx context.Context, officer, holder string, reason Fingerprint) (uint64, error)

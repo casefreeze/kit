@@ -112,6 +112,12 @@ func (s *Server) simulate(envelope string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A call that already carries approvals has them checked, as on the real network.
+	for _, entry := range op.Auth {
+		if err := verifyApproval(entry); err != nil {
+			return map[string]any{"error": "HostError: Error(Auth, InvalidAction) " + err.Error()}, nil
+		}
+	}
 	// Approvals are recorded only for a call that carries none yet, as on the real network.
 	approvals := []string{}
 	for _, entry := range s.approvals(op, call) {

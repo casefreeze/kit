@@ -38,16 +38,12 @@ func signApprovals(approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeCon
 			return fmt.Errorf("%w: the RPC server asked for permission to make a different call", ErrRefusedToSign)
 		}
 
-		var credentials *xdr.SorobanAddressCredentials
-		switch entry.Credentials.Type {
-		case xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount:
+		if entry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount {
 			continue // covered by the sender's signature on the transaction
-		case xdr.SorobanCredentialsTypeSorobanCredentialsAddress:
-			credentials = entry.Credentials.Address
-		case xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2:
-			credentials = entry.Credentials.AddressV2
-		default:
-			return fmt.Errorf("%w: unknown kind of approval %s", ErrRefusedToSign, entry.Credentials.Type)
+		}
+		credentials, err := addressCredentials(entry)
+		if err != nil {
+			return err
 		}
 		address, err := credentials.Address.String()
 		if err != nil {
@@ -58,17 +54,9 @@ func signApprovals(approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeCon
 			return fmt.Errorf("%w: the RPC server asked for an approval from %s", ErrRefusedToSign, address)
 		}
 		signed[address] = true
-
-		credentials.SignatureExpirationLedger = xdr.Uint32(expiration)
-		payload, err := approvalHash(entry.Credentials.Type, *credentials, root)
-		if err != nil {
+		if err := signEntry(entry, signer, expiration); err != nil {
 			return err
 		}
-		signature, err := signer.Sign(payload[:])
-		if err != nil {
-			return err
-		}
-		credentials.Signature = accountSignature(signer, signature)
 	}
 	for address := range signers {
 		if !signed[address] {
@@ -76,6 +64,37 @@ func signApprovals(approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeCon
 				ErrRefusedToSign, address)
 		}
 	}
+	return nil
+}
+
+// addressCredentials is the part of an approval that someone other than the sender fills in.
+func addressCredentials(entry *xdr.SorobanAuthorizationEntry) (*xdr.SorobanAddressCredentials, error) {
+	switch {
+	case entry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsAddress && entry.Credentials.Address != nil:
+		return entry.Credentials.Address, nil
+	case entry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2 && entry.Credentials.AddressV2 != nil:
+		return entry.Credentials.AddressV2, nil
+	default:
+		return nil, fmt.Errorf("%w: unknown kind of approval %s", ErrRefusedToSign, entry.Credentials.Type)
+	}
+}
+
+// signEntry signs one approval, good until the given ledger.
+func signEntry(entry *xdr.SorobanAuthorizationEntry, signer *keypair.Full, expiration uint32) error {
+	credentials, err := addressCredentials(entry)
+	if err != nil {
+		return err
+	}
+	credentials.SignatureExpirationLedger = xdr.Uint32(expiration)
+	payload, err := approvalHash(entry.Credentials.Type, *credentials, entry.RootInvocation)
+	if err != nil {
+		return err
+	}
+	signature, err := signer.Sign(payload[:])
+	if err != nil {
+		return err
+	}
+	credentials.Signature = accountSignature(signer, signature)
 	return nil
 }
 
