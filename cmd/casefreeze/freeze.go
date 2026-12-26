@@ -2,61 +2,20 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/casefreeze/kit/chain"
-	"github.com/casefreeze/kit/contract"
 	"github.com/casefreeze/kit/freeze"
 	"github.com/casefreeze/kit/trustline"
 	"github.com/stellar/go-stellar-sdk/keypair"
-)
-
-// Keys come from the environment, never from the command line, which shells keep in their history.
-const (
-	officerKey = "CASEFREEZE_OFFICER_KEY"
-	secondKey  = "CASEFREEZE_SECOND_KEY"
-	issuerKey  = "CASEFREEZE_ISSUER_KEY"
 )
 
 const (
 	exitComplete   = 0
 	exitIncomplete = 1
 )
-
-// keyFrom reads a secret key. Its errors never repeat what was read.
-func keyFrom(env string) (*keypair.Full, error) {
-	value := os.Getenv(env)
-	if value == "" {
-		return nil, nil
-	}
-	key, err := keypair.ParseFull(value)
-	if err != nil {
-		return nil, fmt.Errorf("%s does not hold a secret key", env)
-	}
-	return key, nil
-}
-
-// fingerprintOf hashes a document. Only the hash leaves this machine.
-func fingerprintOf(path string) (contract.Fingerprint, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return contract.Fingerprint{}, err
-	}
-	defer file.Close()
-	hash := sha256.New()
-	size, err := io.Copy(hash, file)
-	if err != nil {
-		return contract.Fingerprint{}, err
-	}
-	if size == 0 {
-		return contract.Fingerprint{}, fmt.Errorf("%s is empty", path)
-	}
-	return contract.Fingerprint(hash.Sum(nil)), nil
-}
 
 // revoker is the second step with one issuer key.
 type revoker struct {
