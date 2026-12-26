@@ -26,11 +26,17 @@ type Server struct {
 
 	// The rest is only used when something is sent.
 
-	// Accounts holds the accounts that exist.
-	Accounts map[string]bool
+	// Accounts holds the accounts that exist, Flags their flags, Contracts the contracts deployed
+	// and Code the hashes of the code uploaded.
+	Accounts  map[string]bool
+	Flags     map[string]uint32
+	Contracts map[string]bool
+	Code      map[[32]byte]bool
 	// Approvals says who has to approve a call. When nil, the sender does, and the second officer
 	// too for freeze_with_order.
 	Approvals func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry
+	// DeployApprovals does the same for creating a contract.
+	DeployApprovals func(function xdr.HostFunction) []xdr.SorobanAuthorizationEntry
 	// Fee is the resource fee every simulation quotes.
 	Fee int64
 	// SendStatus answers sendTransaction, and FinalStatus getTransaction. Empty FinalStatus makes
@@ -48,6 +54,7 @@ type Server struct {
 func New(t *testing.T) *Server {
 	s := &Server{
 		Time: 500, Lines: map[string]uint32{}, Accounts: map[string]bool{},
+		Flags: map[string]uint32{}, Contracts: map[string]bool{}, Code: map[[32]byte]bool{},
 		Fee: 1000, SendStatus: "PENDING", FinalStatus: "SUCCESS", Result: U64(1),
 	}
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +105,9 @@ func (s *Server) simulate(envelope string) (any, error) {
 		return nil, err
 	}
 	op := tx.Operations()[0].Body.MustInvokeHostFunctionOp()
+	if op.HostFunction.Type != xdr.HostFunctionTypeHostFunctionTypeInvokeContract {
+		return s.simulateDeploy(op)
+	}
 	call := op.HostFunction.MustInvokeContract()
 	id := call.ContractAddress.MustContractId()
 	contract, err := strkey.Encode(strkey.VersionByteContract, id[:])
@@ -108,10 +118,6 @@ func (s *Server) simulate(envelope string) (any, error) {
 	if fail != "" {
 		return map[string]any{"error": fail}, nil
 	}
-	encoded, err := xdr.MarshalBase64(value)
-	if err != nil {
-		return nil, err
-	}
 	// A call that already carries approvals has them checked, as on the real network.
 	for _, entry := range op.Auth {
 		if err := verifyApproval(entry); err != nil {
@@ -119,8 +125,31 @@ func (s *Server) simulate(envelope string) (any, error) {
 		}
 	}
 	// Approvals are recorded only for a call that carries none yet, as on the real network.
+	return s.simulated(value, s.approvals(op, call))
+}
+
+// simulateDeploy answers a simulation that creates a contract or uploads code.
+func (s *Server) simulateDeploy(op xdr.InvokeHostFunctionOp) (any, error) {
+	approvals := op.Auth
+	if len(approvals) == 0 {
+		switch {
+		case s.DeployApprovals != nil:
+			approvals = s.DeployApprovals(op.HostFunction)
+		case op.HostFunction.CreateContractV2 != nil:
+			approvals = []xdr.SorobanAuthorizationEntry{CreatedBySender(*op.HostFunction.CreateContractV2)}
+		}
+	}
+	return s.simulated(Void(), approvals)
+}
+
+// simulated is the reply to a simulation that went through.
+func (s *Server) simulated(value xdr.ScVal, entries []xdr.SorobanAuthorizationEntry) (any, error) {
+	encoded, err := xdr.MarshalBase64(value)
+	if err != nil {
+		return nil, err
+	}
 	approvals := []string{}
-	for _, entry := range s.approvals(op, call) {
+	for _, entry := range entries {
 		encodedEntry, err := xdr.MarshalBase64(entry)
 		if err != nil {
 			return nil, err
@@ -159,14 +188,27 @@ func (s *Server) entries(keys []string) (any, error) {
 		if err := xdr.SafeUnmarshalBase64(encoded, &key); err != nil {
 			return nil, err
 		}
+		if key.Type == xdr.LedgerEntryTypeContractData || key.Type == xdr.LedgerEntryTypeContractCode {
+			entry, err := s.deployed(key)
+			if err != nil {
+				return nil, err
+			}
+			if entry != "" {
+				found = append(found, map[string]any{"key": encoded, "xdr": entry})
+			}
+			continue
+		}
 		if key.Type == xdr.LedgerEntryTypeAccount {
 			account := key.MustAccount()
 			if !s.Accounts[account.AccountId.Address()] {
 				continue
 			}
 			data, err := xdr.MarshalBase64(xdr.LedgerEntryData{
-				Type:    xdr.LedgerEntryTypeAccount,
-				Account: &xdr.AccountEntry{AccountId: account.AccountId, SeqNum: 10},
+				Type: xdr.LedgerEntryTypeAccount,
+				Account: &xdr.AccountEntry{
+					AccountId: account.AccountId, SeqNum: 10,
+					Flags: xdr.Uint32(s.Flags[account.AccountId.Address()]),
+				},
 			})
 			if err != nil {
 				return nil, err
@@ -194,4 +236,28 @@ func (s *Server) entries(keys []string) (any, error) {
 		found = append(found, map[string]any{"key": encoded, "xdr": data})
 	}
 	return map[string]any{"entries": found}, nil
+}
+
+// deployed is the entry of a contract or its code, or empty when there is none.
+func (s *Server) deployed(key xdr.LedgerKey) (string, error) {
+	if key.Type == xdr.LedgerEntryTypeContractCode {
+		hash := key.MustContractCode().Hash
+		if !s.Code[hash] {
+			return "", nil
+		}
+		return xdr.MarshalBase64(xdr.LedgerEntryData{
+			Type: key.Type, ContractCode: &xdr.ContractCodeEntry{Hash: hash, Code: []byte{0}},
+		})
+	}
+	data := key.MustContractData()
+	address, err := data.Contract.String()
+	if err != nil || !s.Contracts[address] {
+		return "", err
+	}
+	return xdr.MarshalBase64(xdr.LedgerEntryData{
+		Type: key.Type,
+		ContractData: &xdr.ContractDataEntry{
+			Contract: data.Contract, Key: data.Key, Durability: data.Durability, Val: Void(),
+		},
+	})
 }

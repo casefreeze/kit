@@ -67,6 +67,40 @@ func signApprovals(approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeCon
 	return nil
 }
 
+// onlySender allows approvals that the sender's signature on the transaction covers, for exactly
+// this host function and nothing under it.
+func onlySender(approvals []xdr.SorobanAuthorizationEntry, function xdr.HostFunction) error {
+	for _, entry := range approvals {
+		if entry.Credentials.Type != xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount {
+			return fmt.Errorf("%w: the RPC server asked for an approval from someone else", ErrRefusedToSign)
+		}
+		root := entry.RootInvocation
+		var got, want interface{ MarshalBinary() ([]byte, error) }
+		switch {
+		case function.InvokeContract != nil && root.Function.ContractFn != nil:
+			got, want = root.Function.ContractFn, function.InvokeContract
+		case function.CreateContract != nil && root.Function.CreateContractHostFn != nil:
+			got, want = root.Function.CreateContractHostFn, function.CreateContract
+		case function.CreateContractV2 != nil && root.Function.CreateContractV2HostFn != nil:
+			got, want = root.Function.CreateContractV2HostFn, function.CreateContractV2
+		default:
+			return fmt.Errorf("%w: the RPC server asked for permission to do something else", ErrRefusedToSign)
+		}
+		a, err := got.MarshalBinary()
+		if err != nil {
+			return err
+		}
+		b, err := want.MarshalBinary()
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(a, b) || len(root.SubInvocations) != 0 {
+			return fmt.Errorf("%w: the RPC server asked for permission for more than was built", ErrRefusedToSign)
+		}
+	}
+	return nil
+}
+
 // addressCredentials is the part of an approval that someone other than the sender fills in.
 func addressCredentials(entry *xdr.SorobanAuthorizationEntry) (*xdr.SorobanAddressCredentials, error) {
 	switch {

@@ -142,3 +142,14 @@ func (s *Server) final() (any, error) {
 	}
 	return map[string]any{"status": s.FinalStatus, "resultMetaXdr": meta}, nil
 }
+
+// CreatedBySender is the approval a real server records for creating a contract with a constructor.
+func CreatedBySender(create xdr.CreateContractArgsV2) xdr.SorobanAuthorizationEntry {
+	return xdr.SorobanAuthorizationEntry{
+		Credentials: xdr.SorobanCredentials{Type: xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount},
+		RootInvocation: xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type:                   xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractV2HostFn,
+			CreateContractV2HostFn: &create,
+		}},
+	}
+}
