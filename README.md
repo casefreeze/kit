@@ -188,6 +188,26 @@ Run on testnet on 26 December 2026, on holders with 100 tokens each:
 | the used request again, forced with `--another` | refused by the network |
 | while an appeal had no answer | refused; after `decide --uphold`, 10 was taken |
 
+## A holder that is a contract
+
+A smart wallet or a vault is a contract (`C...`), and `--holder` takes one. It has no trustline and no offers: the
+token's contract keeps its balance and one flag, so a `freeze` is complete without the issuer's key.
+
+- A frozen contract can neither send **nor receive**.
+- **It can appeal only if its own code can make the call.** The kit has no command for it, and nobody else can appeal
+  for it.
+- If it holds tokens for many people, they are all frozen together.
+
+Run on testnet on 26 December 2026 by `scripts/testnet-holder.sh`, with the
+[test contract](https://github.com/casefreeze/contracts/tree/main/contracts/test-holder), not a passkey smart wallet:
+
+| What was done | Result |
+|---|---|
+| `freeze` with an order | complete at once; the contract could not send or be paid |
+| the contract appeals through its own code | recorded, and `watch` reported it as waiting |
+| `decide --uphold`, then `clawback` | 10 tokens taken from the contract |
+| `release` | it could send again |
+
 ## Two officers, two computers
 
 An order needs two officers. If both keys sit on one computer, whoever has that computer is both of them. So each

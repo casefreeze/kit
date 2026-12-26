@@ -9,7 +9,8 @@
 - [ ] 2.4 Status of a holder in plain words, for wallet support
 - [x] 2.5 `watch` reads every case on testnet and says which need a person (26 December 2026)
 - [ ] 2.6 Release builds of the command line (needs the owner's yes)
-- [ ] 2.7 Test `watch` on an archived case and on a holder that is a contract
+- [~] 2.7 Test `watch` on an archived case and on a holder that is a contract: a contract holder ran on testnet (26
+      December 2026). No case can be archived yet, as each is kept for 90 days
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
 - [ ] 2.9 `appeal` (planned issue for a contributor)
 - [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
