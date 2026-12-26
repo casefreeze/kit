@@ -11,7 +11,13 @@ import (
 	"github.com/casefreeze/kit/chain"
 )
 
-const usage = `usage: casefreeze <command> --contract C... [--rpc URL]
+const usage = `usage: casefreeze <command> [--rpc URL]
+
+setup    --asset CODE --officers G...,G... --reviewer G... --wasm FILE
+         --emergency-window 72h --cooldown 168h --notice 24h [--yes]
+         put a new deployment in place; without --yes, only show what would be done
+
+Every other command also takes --contract C...
 
 watch    say which open cases need a person (needs no key)
 freeze   --holder G... --reason FILE [--order FILE [--court]] [--another]
@@ -38,7 +44,7 @@ Keys are read from the environment:
   CASEFREEZE_OFFICER_KEY   freeze, confirm, release, submit
   CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order or release on one computer
   CASEFREEZE_REVIEWER_KEY  decide
-  CASEFREEZE_ISSUER_KEY    revoke, and freeze or submit when you hold it
+  CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
 
 Testnet only.
   watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
@@ -59,6 +65,7 @@ func main() {
 
 func run(ctx context.Context, args []string, out, errs io.Writer) int {
 	commands := map[string]func(context.Context, []string, io.Writer, io.Writer) int{
+		"setup":   runSetup,
 		"watch":   runWatch,
 		"freeze":  runFreeze,
 		"revoke":  runRevoke,

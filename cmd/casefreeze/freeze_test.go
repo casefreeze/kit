@@ -11,7 +11,7 @@ import (
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
-type setup struct {
+type bench struct {
 	server              *fakerpc.Server
 	officer, issuer     *keypair.Full
 	open                uint32
@@ -19,8 +19,8 @@ type setup struct {
 }
 
 // freezing is a contract with no case yet, whose holder can send, and every key in the environment.
-func freezing(t *testing.T) *setup {
-	s := &setup{server: fakerpc.New(t), officer: keypair.MustRandom(), issuer: keypair.MustRandom()}
+func freezing(t *testing.T) *bench {
+	s := &bench{server: fakerpc.New(t), officer: keypair.MustRandom(), issuer: keypair.MustRandom()}
 	s.server.Lines[fakerpc.Holder] = 1
 	s.server.Accounts[s.officer.Address()] = true
 	s.server.Accounts[s.issuer.Address()] = true
@@ -52,7 +52,7 @@ func freezing(t *testing.T) *setup {
 	return s
 }
 
-func (s *setup) run(command string, more ...string) (int, string, string) {
+func (s *bench) run(command string, more ...string) (int, string, string) {
 	args := []string{command, "--contract", fakerpc.Rules, "--rpc", s.server.URL, "--holder", fakerpc.Holder}
 	return casefreeze(append(args, more...)...)
 }

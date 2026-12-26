@@ -14,7 +14,7 @@ import (
 // live is a contract with one open case, number 3, whose reason is the file in setup. The fields of
 // the case can be changed by a test, and after says what a call does to them.
 type live struct {
-	*setup
+	*bench
 	second, reviewer *keypair.Full
 	fields           map[string]xdr.ScVal
 	after            func()
@@ -22,7 +22,7 @@ type live struct {
 }
 
 func liveCase(t *testing.T) *live {
-	l := &live{setup: freezing(t), second: keypair.MustRandom(), reviewer: keypair.MustRandom()}
+	l := &live{bench: freezing(t), second: keypair.MustRandom(), reviewer: keypair.MustRandom()}
 	l.server.Accounts[l.second.Address()] = true
 	l.server.Accounts[l.reviewer.Address()] = true
 	l.server.Lines[fakerpc.Holder] = 0

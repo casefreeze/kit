@@ -12,14 +12,14 @@ import (
 )
 
 type pair struct {
-	*setup
+	*bench
 	second                  *keypair.Full
 	order, request          string
 	prepareArgs, verifyArgs []string
 }
 
 func twoPeople(t *testing.T) *pair {
-	p := &pair{setup: freezing(t), second: keypair.MustRandom()}
+	p := &pair{bench: freezing(t), second: keypair.MustRandom()}
 	dir := t.TempDir()
 	p.order = filepath.Join(dir, "order.txt")
 	p.request = filepath.Join(dir, "request.txt")
