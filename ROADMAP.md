@@ -7,5 +7,6 @@
 - [ ] 2.2 Complete freeze (both transactions) with a check after
 - [ ] 2.3 Confirm, release, appeal and decide
 - [ ] 2.4 Status of a holder in plain words, for wallet support
-- [~] 2.5 Watcher: the warning rules are written and unit tested; it does not read the chain yet
+- [x] 2.5 `watch` reads every case on testnet and says which need a person (26 December 2026)
 - [ ] 2.6 Release builds of the command line (needs the owner's yes)
+- [ ] 2.7 Test `watch` on an archived case and on a holder that is a contract

@@ -4,7 +4,7 @@ Thanks for helping.
 
 ## What you need
 
-- Go 1.25 or newer
+- Go 1.26 or newer
 
 ## Checks
 

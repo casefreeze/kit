@@ -1,0 +1,81 @@
+package watch
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/casefreeze/kit/contract"
+	"github.com/casefreeze/kit/trustline"
+)
+
+// Source is what a scan has to read. chain.Client is one.
+type Source interface {
+	CaseCount(ctx context.Context) (uint64, error)
+	Case(ctx context.Context, id uint64) (contract.Case, error)
+	Trustline(ctx context.Context, holder string) (trustline.State, error)
+	LedgerTime(ctx context.Context) (uint64, error)
+}
+
+// Finding is one open case that needs attention.
+type Finding struct {
+	ID       uint64
+	Case     contract.Case
+	Warnings []Warning
+}
+
+// Report is the result of looking at every case.
+type Report struct {
+	Cases    uint64
+	Open     uint64
+	Findings []Finding
+}
+
+// Scan looks at every case. Any failed read fails the whole scan, so that an unread case is never
+// counted as fine.
+func Scan(ctx context.Context, source Source) (Report, error) {
+	var report Report
+	now, err := source.LedgerTime(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	report.Cases, err = source.CaseCount(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	for id := uint64(1); id <= report.Cases; id++ {
+		c, warnings, err := look(ctx, source, id, now)
+		if err != nil {
+			return Report{}, fmt.Errorf("case %d: %w", id, err)
+		}
+		if c.Ending != contract.Open {
+			continue
+		}
+		report.Open++
+		if len(warnings) > 0 {
+			report.Findings = append(report.Findings, Finding{ID: id, Case: c, Warnings: warnings})
+		}
+	}
+	return report, nil
+}
+
+func look(ctx context.Context, source Source, id, now uint64) (contract.Case, []Warning, error) {
+	c, err := source.Case(ctx, id)
+	if err != nil || c.Ending != contract.Open {
+		return c, nil, err
+	}
+	state, err := source.Trustline(ctx, c.Holder)
+	if err != nil {
+		return c, nil, err
+	}
+	warnings := Check(c, state, now)
+	// The case and the trustline are read one after the other. A release in between looks like a
+	// bypass, so read the case again before raising that alarm.
+	if slices.Contains(warnings, Bypassed) {
+		if c, err = source.Case(ctx, id); err != nil || c.Ending != contract.Open {
+			return c, nil, err
+		}
+		warnings = Check(c, state, now)
+	}
+	return c, warnings, nil
+}
