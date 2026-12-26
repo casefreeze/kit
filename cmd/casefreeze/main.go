@@ -19,14 +19,22 @@ freeze   --holder G... --reason FILE [--order FILE [--court]] [--another]
 revoke   --holder G...
          the second step alone, for a holder with an open case
 
+An ordered freeze by two officers on two computers:
+prepare  --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
+         write the request; needs no key
+approve  --request FILE --reason FILE --order FILE [--sign]
+         second officer: check it against your own documents, then sign
+submit   --request FILE [--another]
+         first officer: send it
+
 Keys are read from the environment:
-  CASEFREEZE_OFFICER_KEY   freeze
-  CASEFREEZE_SECOND_KEY    freeze with an order
-  CASEFREEZE_ISSUER_KEY    revoke, and freeze when you hold it
+  CASEFREEZE_OFFICER_KEY   freeze, submit
+  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order on one computer
+  CASEFREEZE_ISSUER_KEY    revoke, and freeze or submit when you hold it
 
 Testnet only.
   watch         exit 0 nothing needs attention, 1 something does, 2 it could not check
-  freeze        exit 0 complete, 1 the case is open but not complete, 2 failed; the message says why
+  freeze,submit exit 0 complete, 1 the case is open but not complete, 2 failed; the message says why
 
 Not built yet: confirm, release, clawback, appeal, decide, status.
 `
@@ -43,9 +51,12 @@ func main() {
 
 func run(ctx context.Context, args []string, out, errs io.Writer) int {
 	commands := map[string]func(context.Context, []string, io.Writer, io.Writer) int{
-		"watch":  runWatch,
-		"freeze": runFreeze,
-		"revoke": runRevoke,
+		"watch":   runWatch,
+		"freeze":  runFreeze,
+		"revoke":  runRevoke,
+		"prepare": runPrepare,
+		"approve": runApprove,
+		"submit":  runSubmit,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(errs, usage)

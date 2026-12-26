@@ -96,10 +96,7 @@ func runFreeze(ctx context.Context, args []string, out, errs io.Writer) int {
 	if !ok {
 		return exitFailed
 	}
-	fail := func(err error) int {
-		fmt.Fprintf(errs, "casefreeze: %v\n", err)
-		return exitFailed
-	}
+	fail := failure(errs)
 	if *holder == "" || *reasonFile == "" {
 		fmt.Fprint(errs, usage)
 		return exitFailed
@@ -140,11 +137,16 @@ func runFreeze(ctx context.Context, args []string, out, errs io.Writer) int {
 	}
 
 	result, err := freeze.Run(ctx, client, client.Writer(keys...), second, request)
+	return report(out, errs, target.rules, request, result, err)
+}
+
+// report says what a freeze did, and what is still to do.
+func report(out, errs io.Writer, rules string, request freeze.Request, result freeze.Result, err error) int {
 	if result.Case == 0 {
 		if errors.Is(err, freeze.ErrAlreadyOpen) {
 			err = fmt.Errorf("%w with --another", err)
 		}
-		return fail(err)
+		return failure(errs)(err)
 	}
 	fmt.Fprintf(out, "case %d is open for %s\nreason  %x\n", result.Case, request.Holder, request.Reason)
 	if request.Order != nil {
@@ -160,11 +162,19 @@ func runFreeze(ctx context.Context, args []string, out, errs io.Writer) int {
 	if result.State == trustline.Limited {
 		fmt.Fprintf(out, "NOT complete: any offers the holder made earlier can still be taken.\n"+
 			"Finish with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
-			issuerKey, target.rules, request.Holder)
+			issuerKey, rules, request.Holder)
 	} else {
 		fmt.Fprintln(out, "NOT complete: check the holder with watch")
 	}
 	return exitIncomplete
+}
+
+// failure prints an error and gives the exit code for it.
+func failure(errs io.Writer) func(error) int {
+	return func(err error) int {
+		fmt.Fprintf(errs, "casefreeze: %v\n", err)
+		return exitFailed
+	}
 }
 
 func runRevoke(ctx context.Context, args []string, out, errs io.Writer) int {
@@ -174,10 +184,7 @@ func runRevoke(ctx context.Context, args []string, out, errs io.Writer) int {
 	if !ok {
 		return exitFailed
 	}
-	fail := func(err error) int {
-		fmt.Fprintf(errs, "casefreeze: %v\n", err)
-		return exitFailed
-	}
+	fail := failure(errs)
 	if *holder == "" {
 		fmt.Fprint(errs, usage)
 		return exitFailed

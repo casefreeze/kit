@@ -2,7 +2,7 @@
 
 A command line, written in Go, for issuers and holders. Testnet only. Not audited.
 
-**`watch`, `freeze` and `revoke` work on testnet. The other commands are not built yet.**
+**Freezing (on one computer or two), `revoke` and `watch` work on testnet. The other commands are not built yet.**
 
 ## The problem
 
@@ -27,9 +27,9 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 
 | Key, read from the environment | Needed for |
 |---|---|
-| `CASEFREEZE_OFFICER_KEY` | `freeze` |
-| `CASEFREEZE_SECOND_KEY` | `freeze` with an order |
-| `CASEFREEZE_ISSUER_KEY` | `revoke`, and `freeze` if you hold it |
+| `CASEFREEZE_OFFICER_KEY` | `freeze`, `submit` |
+| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order on one computer |
+| `CASEFREEZE_ISSUER_KEY` | `revoke`, and `freeze` or `submit` if you hold it |
 
 Keys are never taken on the command line, where shells keep a history, and never printed.
 
@@ -46,6 +46,9 @@ Run on testnet on 26 December 2026, with holders who had a sell offer standing b
 | `freeze` on the same holder again | refused |
 | `revoke` with the issuer key | the offer was gone |
 | `freeze` with an order, both officers and the issuer key | complete; the case holds the two fingerprints |
+| `prepare`, `approve --sign`, `submit`, each step with only that person's keys | complete; the offer was gone |
+| `approve` with a different order document | nothing signed |
+| `submit` of an already used request, forced with `--another` | refused by the network |
 
 What it will not do:
 
@@ -54,6 +57,45 @@ What it will not do:
   should not freeze someone twice.
 - `revoke` a holder who has no open case. That would freeze them outside the rules.
 - Sign anything but the exact call it built, or pay more than 200 XLM in fees for one call.
+
+## Two officers, two computers
+
+An order needs two officers. If both keys sit on one computer, whoever has that computer is both of them. So each
+officer can keep their key on their own machine:
+
+```sh
+# First officer. Needs no key.
+casefreeze prepare --contract C... --officer G... --second G... --holder G... \
+    --reason reason.pdf --order order.pdf --out request.txt
+
+# Second officer, who was sent request.txt and both documents. First look, then sign.
+casefreeze approve --contract C... --request request.txt --reason reason.pdf --order order.pdf
+casefreeze approve --contract C... --request request.txt --reason reason.pdf --order order.pdf --sign
+
+# First officer, who was sent request.txt back.
+casefreeze submit --contract C... --request request.txt
+```
+
+```mermaid
+sequenceDiagram
+    participant One as First officer
+    participant Two as Second officer
+    participant Chain as Rules contract
+    One->>Chain: prepare: would this freeze be allowed?
+    One->>Two: request.txt and the two documents
+    Two->>Two: approve: read the request, compare the documents, sign
+    Two->>One: request.txt, now signed
+    One->>Chain: submit
+```
+
+- The request holds exactly what gets signed: this contract, this holder, the two fingerprints and the court mark.
+  There is no separate description that could say something else. `approve` prints it from the signed part.
+- Nothing is signed unless the second officer's own copies of both documents match the fingerprints.
+- The signature covers that one freeze. A changed file is refused, it cannot be used twice, and it stops working
+  after about a day.
+- The files hold no secret key. Anyone who gets one can read which holder is about to be frozen, so send it privately.
+
+The second officer should compare the holder's address with where they know it from, not only with the request.
 
 ## `watch`: what needs a person
 
@@ -101,7 +143,7 @@ schedule and alert on anything but 0. `watch` does not schedule itself.
 ```mermaid
 flowchart LR
     W[watch] --> C[chain]
-    F[freeze, revoke] --> C
+    F[freeze, revoke, prepare, approve, submit] --> C
     C -->|signed calls| R
     C -->|full revoke| L
     C -->|simulated calls| R[rules contract]
@@ -147,8 +189,7 @@ scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 - Reading a case whose storage has been archived is not tested.
 - A holder that is a contract is tested against the stand-in server only, not on testnet.
 - It needs a contract that has the `config` call. Older testnet deployments do not.
-- Keys sit in environment variables. There is no hardware wallet or multisignature support, and the two officers'
-  keys must be on the same machine to open an ordered case.
+- Keys sit in environment variables. There is no hardware wallet or multisignature support.
 - Between the two steps of a freeze there are a few seconds in which an old offer can still be taken.
 
 ## Still to build
