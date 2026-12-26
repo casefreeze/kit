@@ -18,6 +18,16 @@ for n in issuer one two reviewer $holders; do
   stellar keys generate "$RUN-$n" --fund >/tmp/$RUN-$n.log 2>&1 &
 done
 wait
+# The faucet now and then drops a request, so make sure each account is really there.
+for n in issuer one two reviewer $holders; do
+  for try in 1 2 3 4 5; do
+    code=$(curl -s -m 30 -o /dev/null -w '%{http_code}' "https://horizon-testnet.stellar.org/accounts/$(stellar keys address "$RUN-$n")")
+    [ "$code" = 200 ] && break
+    [ "$try" = 5 ] && { echo "STOPPED: could not fund $n" >&2; exit 1; }
+    stellar keys fund "$RUN-$n" >/dev/null 2>&1
+    sleep 5
+  done
+done
 addr() { stellar keys address "$RUN-$1"; }
 ISSUER=$(addr issuer); ONE=$(addr one); TWO=$(addr two); REVIEWER=$(addr reviewer)
 ASSET="FAIR:$ISSUER"
@@ -27,8 +37,13 @@ tx stellar tx new set-options --source "$RUN-issuer" --set-revocable --set-clawb
 for h in $holders; do tx stellar tx new change-trust --source "$RUN-$h" --line "$ASSET"; done
 echo "trustlines made"
 SAC=$(stellar contract asset deploy --asset "$ASSET" --source "$RUN-issuer" 2>/tmp/$RUN-sac.log) || die "asset contract"
-RULES=$(stellar contract deploy --wasm "$WASM" --source "$RUN-issuer" -- --token "$SAC" --officers "[\"$ONE\",\"$TWO\"]" \
-  --reviewer "$REVIEWER" --emergency_window 60 --cooldown 120 --notice 60 2>/tmp/$RUN-rules.log) || { cat /tmp/$RUN-rules.log; die "rules contract"; }
+# A deploy sometimes times out on a slow connection. A second contract left behind does no harm on testnet.
+for try in 1 2 3; do
+  RULES=$(stellar contract deploy --wasm "$WASM" --source "$RUN-issuer" -- --token "$SAC" --officers "[\"$ONE\",\"$TWO\"]" \
+  --reviewer "$REVIEWER" --emergency_window 60 --cooldown 120 --notice 60 2>/tmp/$RUN-rules.log) && break
+  [ "$try" = 3 ] && { cat /tmp/$RUN-rules.log >&2; die "rules contract"; }
+  sleep 10
+done
 tx stellar contract invoke --id "$SAC" --source "$RUN-issuer" -- set_admin --new_admin "$RULES"
 echo "contract: $RULES"
 
