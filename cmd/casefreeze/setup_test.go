@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,4 +96,22 @@ func TestSetupMistakes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSetupSaysWhetherTheReviewerHasASpareKey(t *testing.T) {
+	world, args, _ := settingUp(t)
+	reviewer := args[slices.Index(args, "--reviewer")+1]
+	code, out, errs := casefreeze(args...)
+	says(t, code, out, errs, exitComplete, "one key that can sign", "Add a spare key")
+
+	world.Keys[reviewer] = fakerpc.AccountKeys{Own: 1, Others: map[string]uint32{keypair.MustRandom().Address(): 1}}
+	code, out, errs = casefreeze(args...)
+	says(t, code, out, errs, exitComplete, "Nothing was changed")
+	if strings.Contains(out, "one key that can sign") {
+		t.Errorf("warned although there is a spare:\n%s", out)
+	}
+
+	world.Keys[reviewer] = fakerpc.AccountKeys{Own: 1, Needs: 2}
+	code, out, errs = casefreeze(args...)
+	says(t, code, out, errs, exitComplete, "No single key")
 }

@@ -260,3 +260,35 @@ func TestMistakesAreRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestTheReviewerHasToBeIndependent(t *testing.T) {
+	for _, who := range []string{"an officer", "the issuer"} {
+		s, req := fresh()
+		key := req.Officers[1]
+		if who == "the issuer" {
+			key = s.issuer
+		}
+		s.accounts[req.Reviewer] = account.State{Exists: true, Needs: 1,
+			Keys: map[string]uint32{req.Reviewer: 1, key: 1}}
+		_, err := Look(ctx, s, req)
+		if err == nil || !strings.Contains(err.Error(), "would not be independent") || len(s.done) != 0 {
+			t.Errorf("%s can sign for the reviewer: %v", who, err)
+		}
+	}
+}
+
+func TestLookCountsTheReviewersKeys(t *testing.T) {
+	spare := address()
+	for name, tt := range map[string]struct {
+		needs uint32
+		want  int
+	}{"either key alone": {1, 2}, "both together": {2, 0}} {
+		s, req := fresh()
+		s.accounts[req.Reviewer] = account.State{Exists: true, Needs: tt.needs,
+			Keys: map[string]uint32{req.Reviewer: 1, spare: 1}}
+		plan, err := Look(ctx, s, req)
+		if err != nil || plan.ReviewerKeys != tt.want {
+			t.Errorf("%s: %d keys, %v", name, plan.ReviewerKeys, err)
+		}
+	}
+}

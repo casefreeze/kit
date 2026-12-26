@@ -66,6 +66,8 @@ type Plan struct {
 	Code, Issuer, Rules string
 	// Config is what the rules contract will say about itself. Config.Token is the asset contract.
 	Config contract.Config
+	// ReviewerKeys is how many keys can each sign for the reviewer by themselves.
+	ReviewerKeys int
 	// Steps is what is left, in order. Empty means it is all in place.
 	Steps []Step
 
@@ -114,6 +116,17 @@ func check(req Request) error {
 
 func bytesLookLikeWasm(b []byte) bool { return strings.HasPrefix(string(b), "\x00asm") }
 
+// independent refuses a reviewer whose account an officer or the issuer can sign for.
+func independent(reviewer account.State, others []string) error {
+	for _, key := range others {
+		if reviewer.Keys[key] > 0 {
+			return fmt.Errorf("the reviewer's account lets %s sign for it, which is an officer's or the issuer's key; "+
+				"the reviewer would not be independent", key)
+		}
+	}
+	return nil
+}
+
 // Look works out what a setup has left to do. It changes nothing.
 func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 	var none Plan
@@ -141,6 +154,12 @@ func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 		}
 		if !state.Exists {
 			return none, fmt.Errorf("there is no account %s on testnet; check the address, or fund it", address)
+		}
+		if address == req.Reviewer {
+			if err := independent(state, append(slices.Clone(req.Officers), plan.Issuer)); err != nil {
+				return none, err
+			}
+			plan.ReviewerKeys = state.AloneKeys()
 		}
 	}
 

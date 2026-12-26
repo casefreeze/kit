@@ -85,6 +85,14 @@ func showPlan(out io.Writer, plan setup.Plan) {
 	fmt.Fprintf(out, "reviewer        %s\n", c.Reviewer)
 	fmt.Fprintf(out, "a freeze without an order lasts    %s\none officer freezes again after    %s more\ntokens can be taken back           %s after an order\n",
 		seconds(c.EmergencyWindow), seconds(c.Cooldown), seconds(c.Notice))
+	switch plan.ReviewerKeys {
+	case 0:
+		fmt.Fprintln(out, "\nNo single key of the reviewer's account is enough to sign for it. This kit signs with one key, so it\n"+
+			"could not be used to answer an appeal.")
+	case 1:
+		fmt.Fprintln(out, "\nThe reviewer's account has one key that can sign. If it is lost, no appeal can be answered, the\n"+
+			"officers cannot be changed and the token cannot be handed back. Add a spare key to that account.")
+	}
 	if len(plan.Steps) == 0 {
 		return
 	}
