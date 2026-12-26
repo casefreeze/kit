@@ -2,7 +2,7 @@
 
 A command line, written in Go, for issuers and holders. Testnet only. Not audited.
 
-**`watch` works. No other command is built yet.**
+**`watch`, `freeze` and `revoke` work on testnet. The other commands are not built yet.**
 
 ## The problem
 
@@ -10,6 +10,50 @@ Very little happens by itself in [CaseFreeze](https://github.com/casefreeze/cont
 asset contract leaves the holder's sell offers open until the issuer also sends a full revoke. An unconfirmed freeze
 stays until somebody lifts it. An appeal waits until the reviewer answers. An issuer using its own key to go around
 the rules goes unnoticed unless somebody looks.
+
+## `freeze`: both steps, then a check
+
+Freezing completely takes two signatures from two kinds of key, often held by different people: an officer opens the
+case on the contract, and the issuer's key removes the offers the holder had already made.
+
+```sh
+casefreeze freeze --contract C... --holder G... --reason reason.pdf
+casefreeze freeze --contract C... --holder G... --reason reason.pdf --order order.pdf --court
+casefreeze revoke --contract C... --holder G...
+```
+
+`casefreeze` above is `go run ./cmd/casefreeze`. The documents never leave your machine: only their SHA-256
+fingerprints go on chain, so keep the files. An `--order` needs two officers and makes a case that does not run out.
+
+| Key, read from the environment | Needed for |
+|---|---|
+| `CASEFREEZE_OFFICER_KEY` | `freeze` |
+| `CASEFREEZE_SECOND_KEY` | `freeze` with an order |
+| `CASEFREEZE_ISSUER_KEY` | `revoke`, and `freeze` if you hold it |
+
+Keys are never taken on the command line, where shells keep a history, and never printed.
+
+`freeze` sends the second step itself when the issuer's key is there. When it is not, it says the freeze is **not
+complete** and gives the `revoke` command for whoever holds that key. It exits 0 when complete, 1 when the case is
+open but not complete, and 2 when it failed, with the reason.
+
+Run on testnet on 26 December 2026, with holders who had a sell offer standing before the freeze:
+
+| What was done | Result |
+|---|---|
+| `freeze` with a key that is not an officer's, or a wrong issuer key | refused, nothing sent |
+| `freeze` by one officer, without the issuer key | case opened, "not complete", the old offer still there |
+| `freeze` on the same holder again | refused |
+| `revoke` with the issuer key | the offer was gone |
+| `freeze` with an order, both officers and the issuer key | complete; the case holds the two fingerprints |
+
+What it will not do:
+
+- Send anything if the holder has no trustline, a key is wrong, or the contract would refuse.
+- Open a second case on a holder who has one, unless you pass `--another`. Running a command again after a timeout
+  should not freeze someone twice.
+- `revoke` a holder who has no open case. That would freeze them outside the rules.
+- Sign anything but the exact call it built, or pay more than 200 XLM in fees for one call.
 
 ## `watch`: what needs a person
 
@@ -57,6 +101,9 @@ schedule and alert on anything but 0. `watch` does not schedule itself.
 ```mermaid
 flowchart LR
     W[watch] --> C[chain]
+    F[freeze, revoke] --> C
+    C -->|signed calls| R
+    C -->|full revoke| L
     C -->|simulated calls| R[rules contract]
     C -->|simulated calls| T[asset contract]
     C -->|ledger entries| L[holder trustlines]
@@ -64,7 +111,8 @@ flowchart LR
 
 ```text
 cmd/casefreeze/   the command line: flags and printing
-chain/            reads the contract and trustlines through Stellar RPC
+chain/            reads and changes the contract and trustlines through Stellar RPC
+freeze/           the order of a complete freeze, and what to say when half of it fails
 watch/            the warning rules, and the scan over every case
 contract/         the case rules contract: data and calls
 trustline/        how far a holder can still use the token
@@ -87,14 +135,23 @@ scripts/testnet-watch.sh path/to/casefreeze.wasm
 
 It puts seven holders in every state `watch` knows and prints what `watch` should then report.
 
+To check `freeze` and `revoke` against testnet, with offers that have to disappear:
+
+```sh
+scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+```
+
 ## Limits
 
 - It reads every case ever opened, one at a time. This will be slow with many cases.
 - Reading a case whose storage has been archived is not tested.
 - A holder that is a contract is tested against the stand-in server only, not on testnet.
 - It needs a contract that has the `config` call. Older testnet deployments do not.
+- Keys sit in environment variables. There is no hardware wallet or multisignature support, and the two officers'
+  keys must be on the same machine to open an ordered case.
+- Between the two steps of a freeze there are a few seconds in which an old offer can still be taken.
 
 ## Still to build
 
-Complete freeze, confirm, release, take back, appeal, decide, and a holder's status in plain words.
+Confirm, release, take back, appeal, decide, and a holder's status in plain words.
 Plan: [ROADMAP.md](ROADMAP.md).

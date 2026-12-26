@@ -1,0 +1,155 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/casefreeze/kit/internal/fakerpc"
+	"github.com/stellar/go-stellar-sdk/keypair"
+	"github.com/stellar/go-stellar-sdk/xdr"
+)
+
+type setup struct {
+	server              *fakerpc.Server
+	officer, issuer     *keypair.Full
+	open                uint32
+	reason, contractArg string
+}
+
+// freezing is a contract with no case yet, whose holder can send, and every key in the environment.
+func freezing(t *testing.T) *setup {
+	s := &setup{server: fakerpc.New(t), officer: keypair.MustRandom(), issuer: keypair.MustRandom()}
+	s.server.Lines[fakerpc.Holder] = 1
+	s.server.Accounts[s.officer.Address()] = true
+	s.server.Accounts[s.issuer.Address()] = true
+	s.server.Call = func(_, function string, _ []xdr.ScVal) (xdr.ScVal, string) {
+		switch function {
+		case "open_cases":
+			return fakerpc.U32(s.open), ""
+		case "config":
+			return fakerpc.Struct(fakerpc.Config()), ""
+		case "name":
+			return fakerpc.Text("FAIR:" + s.issuer.Address()), ""
+		}
+		return fakerpc.U64(1), ""
+	}
+	s.server.OnSend = func(op xdr.Operation) {
+		if op.Body.Type == xdr.OperationTypeSetTrustLineFlags {
+			s.server.Lines[fakerpc.Holder] = 0
+			return
+		}
+		s.open, s.server.Lines[fakerpc.Holder] = 1, 2
+	}
+	s.reason = filepath.Join(t.TempDir(), "reason.txt")
+	if err := os.WriteFile(s.reason, []byte("why"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(officerKey, s.officer.Seed())
+	t.Setenv(secondKey, "")
+	t.Setenv(issuerKey, s.issuer.Seed())
+	return s
+}
+
+func (s *setup) run(command string, more ...string) (int, string, string) {
+	args := []string{command, "--contract", fakerpc.Rules, "--rpc", s.server.URL, "--holder", fakerpc.Holder}
+	return casefreeze(append(args, more...)...)
+}
+
+func TestFreezeCompletes(t *testing.T) {
+	s := freezing(t)
+	code, out, errs := s.run("freeze", "--reason", s.reason)
+	if code != exitComplete || errs != "" {
+		t.Fatalf("exit %d\n%s%s", code, out, errs)
+	}
+	for _, want := range []string{"case 1 is open", "reason  ", "frozen completely"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if len(s.server.Sent) != 2 {
+		t.Errorf("%d transactions, want the freeze and the revoke", len(s.server.Sent))
+	}
+}
+
+func TestFreezeWithoutTheIssuerKeySaysHowToFinishAndRevokeFinishes(t *testing.T) {
+	s := freezing(t)
+	t.Setenv(issuerKey, "")
+	code, out, errs := s.run("freeze", "--reason", s.reason)
+	if code != exitIncomplete || errs != "" || !strings.Contains(out, "NOT complete") ||
+		!strings.Contains(out, "casefreeze revoke --contract "+fakerpc.Rules+" --holder "+fakerpc.Holder) {
+		t.Fatalf("exit %d\n%s%s", code, out, errs)
+	}
+
+	if code, _, errs := s.run("revoke"); code != exitFailed || !strings.Contains(errs, issuerKey) {
+		t.Errorf("revoke without the key: exit %d, %s", code, errs)
+	}
+	t.Setenv(issuerKey, s.issuer.Seed())
+	if code, out, errs := s.run("revoke"); code != exitComplete || !strings.Contains(out, "frozen completely") {
+		t.Errorf("exit %d\n%s%s", code, out, errs)
+	}
+	if code, out, _ := s.run("revoke"); code != exitComplete || !strings.Contains(out, "nothing was sent") {
+		t.Errorf("twice: exit %d\n%s", code, out)
+	}
+}
+
+func TestFreezeTwiceIsRefused(t *testing.T) {
+	s := freezing(t)
+	s.open = 1
+	code, _, errs := s.run("freeze", "--reason", s.reason)
+	if code != exitFailed || !strings.Contains(errs, "--another") || len(s.server.Sent) != 0 {
+		t.Errorf("exit %d, %d sent\n%s", code, len(s.server.Sent), errs)
+	}
+}
+
+func TestFreezeMistakesSendNothingAndNeverShowAKey(t *testing.T) {
+	stranger := keypair.MustRandom()
+	empty := filepath.Join(t.TempDir(), "empty")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A secret key with its last letter changed, as from a bad paste.
+	broken := stranger.Seed()[:55] + "1"
+
+	for _, tt := range []struct {
+		name string
+		env  map[string]string
+		more []string
+		want string
+	}{
+		{"no officer key", map[string]string{officerKey: ""}, nil, officerKey},
+		{"a broken officer key", map[string]string{officerKey: broken}, nil, "does not hold a secret key"},
+		{"the wrong issuer key", map[string]string{issuerKey: stranger.Seed()}, nil, "is not the issuer"},
+		{"an order and one officer", nil, []string{"--order", "REASON"}, secondKey},
+		{"an empty document", nil, []string{"--reason", empty}, "is empty"},
+		{"a missing document", nil, []string{"--reason", empty + ".none"}, "empty.none"},
+		{"no reason", nil, []string{"--reason", ""}, "usage"},
+		{"court without an order", nil, []string{"--court"}, "needs the order"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := freezing(t)
+			for key, value := range tt.env {
+				t.Setenv(key, value)
+			}
+			more := append([]string{"--reason", s.reason}, tt.more...)
+			for i, arg := range more {
+				if arg == "REASON" {
+					more[i] = s.reason
+				}
+			}
+			code, out, errs := s.run("freeze", more...)
+			if code != exitFailed || !strings.Contains(errs, tt.want) {
+				t.Errorf("exit %d, want %q in\n%s%s", code, tt.want, out, errs)
+			}
+			if len(s.server.Sent) != 0 {
+				t.Error("something was sent")
+			}
+			for _, secret := range []string{s.officer.Seed(), s.issuer.Seed(), stranger.Seed(), broken} {
+				if strings.Contains(out+errs, secret[:20]) {
+					t.Error("a secret key was printed")
+				}
+			}
+		})
+	}
+}

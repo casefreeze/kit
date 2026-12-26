@@ -1,0 +1,44 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+
+	"github.com/casefreeze/kit/watch"
+)
+
+var meaning = map[watch.Warning]string{
+	watch.Bypassed:      "The holder can send although the case is open, so someone went around the contract.\n      If the case still stands, an officer can apply it again with refreeze.",
+	watch.Incomplete:    "The holder cannot send, but any offers they made earlier can still be taken.\n      The issuer's key has to send a full revoke (casefreeze revoke).",
+	watch.Expired:       "No order arrived in time. The holder stays frozen until someone calls release_expired.",
+	watch.AppealWaiting: "The holder appealed and the reviewer has not answered.",
+}
+
+func runWatch(ctx context.Context, args []string, out, errs io.Writer) int {
+	flags, target := newFlags("watch", errs)
+	client, ok := target.client(flags, args, errs)
+	if !ok {
+		return exitFailed
+	}
+	report, err := watch.Scan(ctx, client)
+	if err != nil {
+		fmt.Fprintf(errs, "casefreeze: could not check: %v\n", err)
+		return exitFailed
+	}
+	write(out, report)
+	if len(report.Findings) > 0 {
+		return exitAttention
+	}
+	return exitQuiet
+}
+
+func write(out io.Writer, report watch.Report) {
+	fmt.Fprintf(out, "cases: %d, open: %d, needing attention: %d\n", report.Cases, report.Open, len(report.Findings))
+	for _, finding := range report.Findings {
+		fmt.Fprintf(out, "\ncase %d  holder %s\n", finding.ID, finding.Case.Holder)
+		for _, warning := range finding.Warnings {
+			fmt.Fprintf(out, "  %s\n      %s\n", warning, meaning[warning])
+		}
+	}
+}
