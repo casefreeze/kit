@@ -51,7 +51,7 @@ for h in first second other; do
   tx stellar tx new payment --source "$RUN-issuer" --destination "$(addr $h)" --asset "$ASSET" --amount $((100*U))
 done
 # Standing offers made before any freeze: what a half freeze leaves open.
-for h in first second; do
+for h in first second other; do
   tx stellar tx new manage-sell-offer --source "$RUN-$h" --selling "$ASSET" --buying native --amount $((10*U)) --price 1:1
 done
 tx stellar contract asset deploy --asset "$ASSET" --source "$RUN-issuer"
@@ -74,7 +74,7 @@ offers() {
   die "could not read the offers of $1"
 }
 echo "contract: $RULES"
-[ "$(offers first)" -ge 1 ] && [ "$(offers second)" -ge 1 ] || die "the holders have no offers to remove"
+[ "$(offers first)" -ge 1 ] && [ "$(offers second)" -ge 1 ] && [ "$(offers other)" -ge 1 ] || die "the holders have no offers to remove"
 
 echo "why they were frozen" >reason.txt
 echo "the order" >order.txt
@@ -137,7 +137,38 @@ for want in "\"reason\":\"$(sha256sum reason.txt | cut -c1-64)\"" "\"order\":\"$
 done
 echo "ok      case 2 holds the two fingerprints, the court mark, the officer and the holder"
 
+echo "--- an ordered freeze by two officers on two computers"
+# Each step has only the keys that person would have.
+request="--request request.txt"; documents="--reason reason.txt --order order.txt"
+keys - - -
+expect 0 "Nothing is frozen yet" prepare --officer "$ONE" --second "$TWO" --holder "$(addr other)" $documents --out request.txt
+expect 2 "has not signed" submit $request
+expect 0 "Nothing was signed" approve $request $documents
+echo "something else" >other-order.txt
+keys - two -
+expect 2 "nothing was signed" approve $request --reason reason.txt --order other-order.txt --sign
+expect 0 "Signed" approve $request $documents --sign
+count 2
+keys two - -
+expect 2 "first officer" submit $request
+keys one - issuer
+expect 0 "frozen completely" submit $request
+sleep 6
+[ "$(offers other)" = 0 ] || die "the offer survived, or could not be read"
+echo "ok      the offer is gone"
+count 3
+stored=$(read_ case --case_id 3)
+for want in "\"order\":\"$(sha256sum order.txt | cut -c1-64)\"" "\"opened_by\":\"$ONE\"" "\"holder\":\"$(addr other)\""; do
+  echo "$stored" | grep -qF "$want" || { echo "$stored"; die "case 3 lacks $want"; }
+done
+echo "ok      case 3 holds the order, the officer and the holder"
+# The same approval cannot be used a second time.
+expect 2 "already has an open case" submit $request
+# Forced past that check, the network itself refuses the signature it has seen.
+expect 2 "approval has already been used" submit $request --another
+count 3
+
 echo "--- watch sees nothing to do"
 keys - - -
-expect 0 "open: 2, needing attention: 0" watch
+expect 0 "open: 3, needing attention: 0" watch
 echo "DONE"
