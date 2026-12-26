@@ -5,9 +5,10 @@
 - [x] 2.0 Folders and data shapes, in Go (moved from TypeScript on 25 December 2026)
 - [ ] 2.1 Issuer setup in one command
 - [x] 2.2 Complete freeze (`freeze`, `revoke`) with a check after (26 December 2026)
-- [ ] 2.3 Confirm, release, appeal and decide
+- [x] 2.3 `confirm`, `release` and `decide` (26 December 2026)
 - [ ] 2.4 Status of a holder in plain words, for wallet support
 - [x] 2.5 `watch` reads every case on testnet and says which need a person (26 December 2026)
 - [ ] 2.6 Release builds of the command line (needs the owner's yes)
 - [ ] 2.7 Test `watch` on an archived case and on a holder that is a contract
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
+- [ ] 2.9 `appeal` (planned issue for a contributor)

@@ -32,7 +32,12 @@ type Writer struct {
 // countersign fills in the approvals that people other than the sender have to give.
 type countersign func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeContractArgs) error
 
-var _ contract.Freezer = (*Writer)(nil)
+var (
+	_ contract.Freezer   = (*Writer)(nil)
+	_ contract.Confirmer = (*Writer)(nil)
+	_ contract.Releaser  = (*Writer)(nil)
+	_ contract.Decider   = (*Writer)(nil)
+)
 
 // Writer returns a writer that can sign for these keys.
 func (c *Client) Writer(keys ...*keypair.Full) *Writer {
@@ -49,11 +54,11 @@ func (w *Writer) Freeze(ctx context.Context, officer, holder string, reason cont
 	if err != nil {
 		return 0, err
 	}
-	v, err := w.invoke(ctx, officer, w.signHere(), "freeze", args[0], args[1], bytesVal(reason[:]))
+	result, err := w.invoke(ctx, officer, w.signHere(), "freeze", args[0], args[1], bytesVal(reason[:]))
 	if err != nil {
 		return 0, err
 	}
-	return caseNumber("freeze", v)
+	return caseNumber("freeze", result)
 }
 
 // FreezeWithOrder opens a case that does not run out. Both officers sign, the second either with a
@@ -63,21 +68,59 @@ func (w *Writer) FreezeWithOrder(ctx context.Context, officer, second, holder st
 	if officer == second {
 		return 0, contract.ErrSecondOfficerNeeded
 	}
-	args, err := orderedArgs(contract.OrderedFreeze{
+	result, err := w.joint(ctx, contract.OrderedFreeze{
 		Officer: officer, Second: second, Holder: holder, Reason: reason, Order: order, Court: court,
 	})
 	if err != nil {
 		return 0, err
 	}
+	return caseNumber("freeze_with_order", result)
+}
+
+// Confirm attaches an order to an emergency case. officer is not the one who opened it.
+func (w *Writer) Confirm(ctx context.Context, officer string, id uint64, order contract.Fingerprint, court bool) error {
+	args, err := addresses(officer)
+	if err != nil {
+		return err
+	}
+	_, err = w.invoke(ctx, officer, w.signHere(), "confirm", args[0], u64Val(id), bytesVal(order[:]), boolVal(court))
+	return err
+}
+
+// Release closes a case. Both officers sign, as for FreezeWithOrder.
+func (w *Writer) Release(ctx context.Context, officer, second string, id uint64) error {
+	if officer == second {
+		return contract.ErrSecondOfficerNeeded
+	}
+	_, err := w.joint(ctx, contract.Release{Officer: officer, Second: second, Case: id})
+	return err
+}
+
+// Decide answers an appeal with the reviewer's key.
+func (w *Writer) Decide(ctx context.Context, id uint64, upheld bool, decision contract.Fingerprint) error {
+	config, err := w.client.Config(ctx)
+	if err != nil {
+		return err
+	}
+	if _, ok := w.keys[config.Reviewer]; !ok {
+		return fmt.Errorf("only the reviewer can decide, and no key was given for %s", config.Reviewer)
+	}
+	_, err = w.invoke(ctx, config.Reviewer, w.signHere(), "decide", u64Val(id), boolVal(upheld), bytesVal(decision[:]))
+	return err
+}
+
+// joint makes a call that two officers have to agree to.
+func (w *Writer) joint(ctx context.Context, call contract.JointCall) (protocol.GetTransactionResponse, error) {
+	function, args, err := jointArgs(call)
+	if err != nil {
+		return protocol.GetTransactionResponse{}, err
+	}
+	first, second := call.Officers()
 	approve := w.signHere(second)
 	if w.given != nil {
 		approve = w.useGiven(*w.given)
 	}
-	v, err := w.invoke(ctx, officer, approve, "freeze_with_order", args...)
-	if err != nil {
-		return 0, err
-	}
-	return caseNumber("freeze_with_order", v)
+	return w.invoke(ctx, first, approve, function, args...)
 }
 
 func (w *Writer) key(address string) (*keypair.Full, error) {
@@ -107,10 +150,11 @@ func (w *Writer) signHere(approvers ...string) countersign {
 	}
 }
 
-// invoke calls the rules contract. The sender pays and signs the transaction; approve fills in
-// what others have to sign.
-func (w *Writer) invoke(ctx context.Context, sender string, approve countersign, function string, args ...xdr.ScVal) (xdr.ScVal, error) {
-	var none xdr.ScVal
+// invoke calls the rules contract and returns the finished transaction. The sender pays and signs
+// it; approve fills in what others have to sign.
+func (w *Writer) invoke(ctx context.Context, sender string, approve countersign, function string,
+	args ...xdr.ScVal) (protocol.GetTransactionResponse, error) {
+	var none protocol.GetTransactionResponse
 	c := w.client
 	senderKey, err := w.key(sender)
 	if err != nil {
@@ -157,11 +201,7 @@ func (w *Writer) invoke(ctx context.Context, sender string, approve countersign,
 	data.ResourceFee = xdr.Int64(min(second.MinResourceFee*6/5, maxResourceFee))
 	op.Ext = xdr.TransactionExt{V: 1, SorobanData: &data}
 
-	result, err := c.send(ctx, sequence, senderKey, op)
-	if err != nil {
-		return none, err
-	}
-	return returnValue(result)
+	return c.send(ctx, sequence, senderKey, op)
 }
 
 // rulesCall is a call to the rules contract.
@@ -238,7 +278,11 @@ func returnValue(result protocol.GetTransactionResponse) (xdr.ScVal, error) {
 	return none, errors.New("the call went through, but its result carries no return value")
 }
 
-func caseNumber(function string, v xdr.ScVal) (uint64, error) {
+func caseNumber(function string, result protocol.GetTransactionResponse) (uint64, error) {
+	v, err := returnValue(result)
+	if err != nil {
+		return 0, err
+	}
 	n, ok := v.GetU64()
 	if !ok {
 		return 0, fmt.Errorf("%s went through, but returned %s instead of a case number", function, v.Type)

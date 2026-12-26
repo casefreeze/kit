@@ -2,7 +2,7 @@
 
 A command line, written in Go, for issuers and holders. Testnet only. Not audited.
 
-**Freezing (on one computer or two), `revoke` and `watch` work on testnet. The other commands are not built yet.**
+**Freeze, revoke, confirm, release, decide and watch work on testnet. Taking tokens back, appealing and a status command are not built yet.**
 
 ## The problem
 
@@ -27,8 +27,9 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 
 | Key, read from the environment | Needed for |
 |---|---|
-| `CASEFREEZE_OFFICER_KEY` | `freeze`, `submit` |
-| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order on one computer |
+| `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `submit` |
+| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order or `release` on one computer |
+| `CASEFREEZE_REVIEWER_KEY` | `decide` |
 | `CASEFREEZE_ISSUER_KEY` | `revoke`, and `freeze` or `submit` if you hold it |
 
 Keys are never taken on the command line, where shells keep a history, and never printed.
@@ -57,6 +58,40 @@ What it will not do:
   should not freeze someone twice.
 - `revoke` a holder who has no open case. That would freeze them outside the rules.
 - Sign anything but the exact call it built, or pay more than 200 XLM in fees for one call.
+
+## After the freeze: `confirm`, `release`, `decide`
+
+```sh
+# A second officer attaches the order, before the emergency freeze runs out.
+casefreeze confirm --contract C... --case 1 --holder G... --reason reason.pdf --order order.pdf
+
+# Two officers let the holder go.
+casefreeze release --contract C... --case 1 --holder G...
+
+# The reviewer answers an appeal: --uphold (the freeze was right) or --reject (it was wrong).
+casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf --reject
+```
+
+- Each names the holder as well as the case number. If they do not match, nothing is sent, so a mistyped number
+  cannot act on someone else.
+- `confirm` also needs the second officer's copy of the reason document, and nothing is sent if it is not the one
+  recorded.
+- Afterwards each looks at the holder again and says how they stand: able to send, still frozen under another case,
+  or frozen with old offers still open. It exits 1 when something is left to do.
+- Offers that a full revoke removed do not come back when the holder is released.
+- A rejected court order stays in force: only two officers can release it.
+
+Run on testnet on 26 December 2026:
+
+| What was done | Result |
+|---|---|
+| `confirm` with another holder, another reason document, or the officer who opened the case | refused |
+| `confirm` by a second officer | the order was recorded |
+| `release` by two officers, after a full revoke had removed the holder's offers | the holder could pay again |
+| `prepare-release`, `approve --sign`, `submit`, each step with only that person's keys | the holder could pay again |
+| `decide` with no appeal, or with a key that is not the reviewer's | refused |
+| `decide --reject` | the case closed and the holder could pay again |
+| `decide --reject` on a court order | answer recorded, holder still frozen until two officers released |
 
 ## Two officers, two computers
 
@@ -96,6 +131,15 @@ sequenceDiagram
 - The files hold no secret key. Anyone who gets one can read which holder is about to be frozen, so send it privately.
 
 The second officer should compare the holder's address with where they know it from, not only with the request.
+
+A release goes the same way. It starts with `prepare-release`, and the second officer names the holder they mean to
+release:
+
+```sh
+casefreeze prepare-release --contract C... --officer G... --second G... --case 1 --holder G... --out release.txt
+casefreeze approve --contract C... --request release.txt --holder G... --sign
+casefreeze submit --contract C... --request release.txt
+```
 
 ## `watch`: what needs a person
 
@@ -143,7 +187,7 @@ schedule and alert on anything but 0. `watch` does not schedule itself.
 ```mermaid
 flowchart LR
     W[watch] --> C[chain]
-    F[freeze, revoke, prepare, approve, submit] --> C
+    F[freeze, revoke, confirm, release, decide, two-computer commands] --> C
     C -->|signed calls| R
     C -->|full revoke| L
     C -->|simulated calls| R[rules contract]
@@ -155,6 +199,7 @@ flowchart LR
 cmd/casefreeze/   the command line: flags and printing
 chain/            reads and changes the contract and trustlines through Stellar RPC
 freeze/           the order of a complete freeze, and what to say when half of it fails
+casework/         confirm, release and decide: the checks before, and a look after
 watch/            the warning rules, and the scan over every case
 contract/         the case rules contract: data and calls
 trustline/        how far a holder can still use the token
@@ -181,6 +226,7 @@ To check `freeze` and `revoke` against testnet, with offers that have to disappe
 
 ```sh
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 ```
 
 ## Limits
@@ -194,5 +240,5 @@ scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 
 ## Still to build
 
-Confirm, release, take back, appeal, decide, and a holder's status in plain words.
+Taking tokens back, appeal, and a holder's status in plain words.
 Plan: [ROADMAP.md](ROADMAP.md).

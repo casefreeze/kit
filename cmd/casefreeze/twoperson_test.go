@@ -148,6 +148,7 @@ func TestTwoPersonMistakes(t *testing.T) {
 	p.open = 1
 	stops("a holder with a case", "--another", "submit", "--request", p.request)
 
+	stops("approve without documents", "give --reason and --order", "approve", "--request", p.request)
 	stops("a missing file", "no-such", "submit", "--request", p.request+".no-such")
 	if err := os.WriteFile(p.request, []byte("edited by hand"), 0o600); err != nil {
 		t.Fatal(err)
@@ -155,7 +156,6 @@ func TestTwoPersonMistakes(t *testing.T) {
 	stops("a damaged file", "not an approval", "submit", "--request", p.request)
 
 	stops("prepare without an order", "usage", "prepare", "--officer", p.officer.Address())
-	stops("approve without documents", "usage", "approve", "--request", p.request)
 	stops("submit without a file", "usage", "submit")
 }
 

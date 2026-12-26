@@ -21,6 +21,7 @@ func writing(t *testing.T) (one, two *keypair.Full, client *Client, server *fake
 	client, server = reads(t, map[string]xdr.ScVal{
 		"freeze":            fakerpc.U64(1),
 		"freeze_with_order": fakerpc.U64(1),
+		"release":           fakerpc.Void(),
 		"config":            fakerpc.Struct(fakerpc.Config()),
 		"name":              fakerpc.Text("FAIR:" + fakerpc.Issuer),
 	})

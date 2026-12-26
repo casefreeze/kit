@@ -146,7 +146,7 @@ func (s *Server) approvals(op xdr.InvokeHostFunctionOp, call xdr.InvokeContractA
 		return s.Approvals(call)
 	}
 	approvals := []xdr.SorobanAuthorizationEntry{BySender(call)}
-	if call.FunctionName == "freeze_with_order" {
+	if call.FunctionName == "freeze_with_order" || call.FunctionName == "release" {
 		approvals = append(approvals, ByAddress(call, *call.Args[1].Address))
 	}
 	return approvals

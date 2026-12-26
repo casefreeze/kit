@@ -18,25 +18,33 @@ freeze   --holder G... --reason FILE [--order FILE [--court]] [--another]
          open a case, then fully revoke if the issuer's key is given
 revoke   --holder G...
          the second step alone, for a holder with an open case
+confirm  --case N --holder G... --reason FILE --order FILE [--court]
+         a second officer attaches an order, so the freeze no longer runs out
+release  --case N --holder G...
+         two officers close a case, on one computer
+decide   --case N --holder G... --decision FILE (--uphold | --reject)
+         the reviewer answers an appeal
 
-An ordered freeze by two officers on two computers:
-prepare  --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
-         write the request; needs no key
-approve  --request FILE --reason FILE --order FILE [--sign]
-         second officer: check it against your own documents, then sign
-submit   --request FILE [--another]
-         first officer: send it
+Two officers on two computers, for an ordered freeze or a release:
+prepare          --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
+prepare-release  --officer G... --second G... --case N --holder G... --out FILE
+                 first officer: write the request; needs no key
+approve          --request FILE (--reason FILE --order FILE | --holder G...) [--sign]
+                 second officer: check it against what you know, then sign
+submit           --request FILE [--another]
+                 first officer: send it
 
 Keys are read from the environment:
-  CASEFREEZE_OFFICER_KEY   freeze, submit
-  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order on one computer
+  CASEFREEZE_OFFICER_KEY   freeze, confirm, release, submit
+  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order or release on one computer
+  CASEFREEZE_REVIEWER_KEY  decide
   CASEFREEZE_ISSUER_KEY    revoke, and freeze or submit when you hold it
 
 Testnet only.
-  watch         exit 0 nothing needs attention, 1 something does, 2 it could not check
-  freeze,submit exit 0 complete, 1 the case is open but not complete, 2 failed; the message says why
+  watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
+  others exit 0 done, 1 done but something is left to do, 2 failed; the message says why
 
-Not built yet: confirm, release, clawback, appeal, decide, status.
+Not built yet: clawback, appeal, status.
 `
 
 const (
@@ -57,6 +65,11 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"prepare": runPrepare,
 		"approve": runApprove,
 		"submit":  runSubmit,
+		"confirm": runConfirm,
+		"release": runRelease,
+		"decide":  runDecide,
+
+		"prepare-release": runPrepareRelease,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(errs, usage)

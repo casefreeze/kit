@@ -66,7 +66,7 @@ func TestWatchNeverSaysQuietWhenItCouldNotLook(t *testing.T) {
 func TestBadInput(t *testing.T) {
 	for _, args := range [][]string{
 		nil,
-		{"confirm"},
+		{"clawback"},
 		{"freeze"},
 		{"revoke", "--contract", fakerpc.Rules},
 		{"watch"},

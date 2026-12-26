@@ -13,15 +13,15 @@ import (
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
-// An ordered freeze needs two officers, who should not have to share a computer. An Approval is what
-// passes between them: the first prepares it without any key, the second signs it on their own
-// machine, and the first sends the freeze with it. It holds exactly what gets signed and nothing
+// An ordered freeze and a release need two officers, who should not have to share a computer. An
+// Approval is what passes between them: the first prepares it without any key, the second signs it
+// on their own machine, and the first sends the call with it. It holds exactly what gets signed and nothing
 // else, so there is no description beside it that could say something different.
 
 // approvalValidLedgers is how long a signed approval stays good: about a day.
 const approvalValidLedgers = 17_280
 
-// Approval is the second officer's part of one ordered freeze.
+// Approval is the second officer's part of one call.
 type Approval struct {
 	entry xdr.SorobanAuthorizationEntry
 }
@@ -47,79 +47,61 @@ func (a Approval) Signed() bool {
 	return err == nil && credentials.Signature.Type != xdr.ScValTypeScvVoid
 }
 
-// Inspect says which freeze an approval is for. It refuses anything that is not an ordered freeze on
-// this contract, asked of that freeze's own second officer.
-func (c *Client) Inspect(a Approval) (contract.OrderedFreeze, error) {
-	var none contract.OrderedFreeze
+// Inspect says what an approval is for. It refuses anything that is not an ordered freeze or a
+// release on this contract, asked of that call's own second officer.
+func (c *Client) Inspect(a Approval) (contract.JointCall, error) {
 	root := a.entry.RootInvocation
 	call := root.Function.ContractFn
 	if call == nil || len(root.SubInvocations) != 0 {
-		return none, errors.New("the approval permits more than one freeze")
+		return nil, errors.New("the approval permits more than one call")
 	}
 	rules, err := addressVal(c.rules)
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 	if id := call.ContractAddress.ContractId; id == nil || *id != *rules.Address.ContractId {
 		other, err := call.ContractAddress.String()
 		if err != nil {
-			return none, fmt.Errorf("the approval is malformed: %w", err)
+			return nil, fmt.Errorf("the approval is malformed: %w", err)
 		}
-		return none, fmt.Errorf("the approval is for another contract (%s)", other)
+		return nil, fmt.Errorf("the approval is for another contract (%s)", other)
 	}
-	if call.FunctionName != "freeze_with_order" || len(call.Args) != 6 {
-		return none, fmt.Errorf("the approval is for %q, not an ordered freeze", call.FunctionName)
+	joint, err := parseJoint(string(call.FunctionName), call.Args)
+	if err != nil {
+		return nil, err
 	}
-
-	var freeze contract.OrderedFreeze
-	for i, into := range []*string{&freeze.Officer, &freeze.Second, &freeze.Holder} {
-		if *into, err = addressString(call.Args[i]); err != nil {
-			return none, fmt.Errorf("the approval is malformed: %w", err)
-		}
-	}
-	for i, into := range []*contract.Fingerprint{&freeze.Reason, &freeze.Order} {
-		b, ok := call.Args[3+i].GetBytes()
-		if !ok || len(b) != len(into) {
-			return none, errors.New("the approval is malformed: a fingerprint is missing")
-		}
-		copy(into[:], b)
-	}
-	court, ok := call.Args[5].GetB()
-	if !ok {
-		return none, errors.New("the approval is malformed: the court mark is missing")
-	}
-	freeze.Court = court
 
 	credentials, err := addressCredentials(&a.entry)
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 	asked, err := credentials.Address.String()
 	if err != nil {
-		return none, err
+		return nil, err
 	}
-	if asked != freeze.Second || freeze.Officer == freeze.Second {
-		return none, errors.New("the approval is not asked of a second officer")
+	if first, second := joint.Officers(); asked != second || first == second {
+		return nil, errors.New("the approval is not asked of a second officer")
 	}
-	return freeze, nil
+	return joint, nil
 }
 
 // PrepareApproval writes out what the second officer has to sign. It needs no key. The contract is
-// asked first, so a freeze it would refuse fails here and not after both have worked on it.
-func (c *Client) PrepareApproval(ctx context.Context, freeze contract.OrderedFreeze) (Approval, error) {
+// asked first, so a call it would refuse fails here and not after both have worked on it.
+func (c *Client) PrepareApproval(ctx context.Context, joint contract.JointCall) (Approval, error) {
 	var none Approval
-	if freeze.Officer == freeze.Second {
+	first, second := joint.Officers()
+	if first == second {
 		return none, contract.ErrSecondOfficerNeeded
 	}
-	args, err := orderedArgs(freeze)
+	function, args, err := jointArgs(joint)
 	if err != nil {
 		return none, err
 	}
-	call, err := c.rulesCall("freeze_with_order", args...)
+	call, err := c.rulesCall(function, args...)
 	if err != nil {
 		return none, err
 	}
-	resp, err := c.simulateOp(ctx, freeze.Officer, 0, "freeze_with_order", &txnbuild.InvokeHostFunction{
+	resp, err := c.simulateOp(ctx, first, 0, function, &txnbuild.InvokeHostFunction{
 		HostFunction: xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &call},
 	})
 	if err != nil {
@@ -138,8 +120,8 @@ func (c *Client) PrepareApproval(ctx context.Context, freeze contract.OrderedFre
 		if err != nil {
 			return none, fmt.Errorf("%w: %w", ErrRefusedToSign, err)
 		}
-		if got != freeze {
-			return none, fmt.Errorf("%w: the RPC server asked for a different freeze", ErrRefusedToSign)
+		if got != joint {
+			return none, fmt.Errorf("%w: the RPC server asked for a different call", ErrRefusedToSign)
 		}
 		return approval, nil
 	}
@@ -149,12 +131,12 @@ func (c *Client) PrepareApproval(ctx context.Context, freeze contract.OrderedFre
 // SignApproval signs as the second officer. The signature is good for about a day.
 func (c *Client) SignApproval(ctx context.Context, a Approval, second *keypair.Full) (Approval, error) {
 	var none Approval
-	freeze, err := c.Inspect(a)
+	joint, err := c.Inspect(a)
 	if err != nil {
 		return none, err
 	}
-	if second.Address() != freeze.Second {
-		return none, fmt.Errorf("this asks %s to approve, and the key is for %s", freeze.Second, second.Address())
+	if _, asked := joint.Officers(); second.Address() != asked {
+		return none, fmt.Errorf("this asks %s to approve, and the key is for %s", asked, second.Address())
 	}
 	latest, err := c.latestLedger(ctx)
 	if err != nil {
@@ -205,14 +187,14 @@ func (w *Writer) useGiven(a Approval) countersign {
 		}
 		root := a.entry.RootInvocation
 		if root.Function.ContractFn == nil || len(root.SubInvocations) != 0 {
-			return errors.New("the approval permits more than one freeze")
+			return errors.New("the approval permits more than one call")
 		}
 		got, err := root.Function.ContractFn.MarshalBinary()
 		if err != nil {
 			return err
 		}
 		if !bytes.Equal(got, want) {
-			return errors.New("the approval is for a different freeze")
+			return errors.New("the approval is for a different call")
 		}
 
 		used := false
@@ -237,10 +219,65 @@ func (w *Writer) useGiven(a Approval) countersign {
 	}
 }
 
-func orderedArgs(f contract.OrderedFreeze) ([]xdr.ScVal, error) {
-	args, err := addresses(f.Officer, f.Second, f.Holder)
-	if err != nil {
-		return nil, err
+// jointArgs is the contract function and arguments of a call two officers make.
+func jointArgs(joint contract.JointCall) (string, []xdr.ScVal, error) {
+	switch call := joint.(type) {
+	case contract.OrderedFreeze:
+		args, err := addresses(call.Officer, call.Second, call.Holder)
+		if err != nil {
+			return "", nil, err
+		}
+		return "freeze_with_order", append(args, bytesVal(call.Reason[:]), bytesVal(call.Order[:]), boolVal(call.Court)), nil
+	case contract.Release:
+		args, err := addresses(call.Officer, call.Second)
+		if err != nil {
+			return "", nil, err
+		}
+		return "release", append(args, u64Val(call.Case)), nil
+	default:
+		return "", nil, fmt.Errorf("two officers cannot approve a %T", joint)
 	}
-	return append(args, bytesVal(f.Reason[:]), bytesVal(f.Order[:]), boolVal(f.Court)), nil
+}
+
+// parseJoint is the other direction, for arguments that came from someone else.
+func parseJoint(function string, args []xdr.ScVal) (contract.JointCall, error) {
+	switch {
+	case function == "freeze_with_order" && len(args) == 6:
+		var freeze contract.OrderedFreeze
+		var err error
+		for i, into := range []*string{&freeze.Officer, &freeze.Second, &freeze.Holder} {
+			if *into, err = addressString(args[i]); err != nil {
+				return nil, fmt.Errorf("the approval is malformed: %w", err)
+			}
+		}
+		for i, into := range []*contract.Fingerprint{&freeze.Reason, &freeze.Order} {
+			b, ok := args[3+i].GetBytes()
+			if !ok || len(b) != len(into) {
+				return nil, errors.New("the approval is malformed: a fingerprint is missing")
+			}
+			copy(into[:], b)
+		}
+		court, ok := args[5].GetB()
+		if !ok {
+			return nil, errors.New("the approval is malformed: the court mark is missing")
+		}
+		freeze.Court = court
+		return freeze, nil
+	case function == "release" && len(args) == 3:
+		var release contract.Release
+		var err error
+		for i, into := range []*string{&release.Officer, &release.Second} {
+			if *into, err = addressString(args[i]); err != nil {
+				return nil, fmt.Errorf("the approval is malformed: %w", err)
+			}
+		}
+		id, ok := args[2].GetU64()
+		if !ok {
+			return nil, errors.New("the approval is malformed: the case number is missing")
+		}
+		release.Case = uint64(id)
+		return release, nil
+	default:
+		return nil, fmt.Errorf("the approval is for %q, which is not a call two officers approve here", function)
+	}
 }
