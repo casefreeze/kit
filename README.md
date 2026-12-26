@@ -2,7 +2,7 @@
 
 A command line, written in Go, for issuers and holders. Testnet only. Not audited.
 
-**Setup, freeze, revoke, confirm, release, decide and watch work on testnet. Taking tokens back, appealing and a status command are not built yet.**
+**Setup, freeze, revoke, confirm, release, decide, clawback and watch work on testnet. Appealing and a status command are not built yet.**
 
 ## The problem
 
@@ -81,8 +81,8 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 
 | Key, read from the environment | Needed for |
 |---|---|
-| `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `submit` |
-| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order or `release` on one computer |
+| `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `clawback`, `submit` |
+| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order, `release` or `clawback` on one computer |
 | `CASEFREEZE_REVIEWER_KEY` | `decide` |
 | `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, and `freeze` or `submit` if you hold it |
 
@@ -147,6 +147,45 @@ Run on testnet on 26 December 2026:
 | `decide --reject` | the case closed and the holder could pay again |
 | `decide --reject` on a court order | answer recorded, holder still frozen until two officers released |
 
+## `clawback`: taking tokens back
+
+Two officers can take tokens back from a holder whose case has an order. It cannot be undone, so it shows first:
+
+```sh
+casefreeze clawback --contract C... --case 1 --holder G... --amount 25.5
+casefreeze clawback --contract C... --case 1 --holder G... --amount 25.5 --yes
+```
+
+The first command needs no key and sends nothing. It asks the contract whether this would be allowed now, and shows
+what the holder has, how much of it open offers hold, and what was already taken under the case.
+
+The rules are the contract's, and it refuses:
+
+- a case with no order, or one whose notice period is still running (the message says when it ends),
+- an appeal with no answer yet, unless the order is from a court,
+- more than can be taken. The message says why: the holder has less, open offers hold it until the full revoke, or
+  their trustline is older than the issuer's clawback flag.
+
+**A case that has had tokens taken needs `--another` to take more.** So running a command again after a timeout does
+not take twice. The case stays open afterwards. The contract does not know what the order says: the two officers have
+to match the holder and the amount to it.
+
+Run on testnet on 26 December 2026, on holders with 100 tokens each:
+
+| What was done | Result |
+|---|---|
+| on a case with no order | refused |
+| before the notice period ended | refused, with the time it ends |
+| 95 while open offers held 10 | refused: the full revoke is needed first |
+| without `--yes`, after the full revoke | what would be taken was shown; the holder still had 100 |
+| 25.5 with `--yes` | the holder had 74.5, and the case recorded it |
+| the same command again | refused: already taken, `--another` needed |
+| 1000 with `--another` | refused: the holder had only 74.5 |
+| `prepare-clawback`, `approve` naming another amount | nothing signed |
+| `approve` naming the right one, then `submit` | 40 taken |
+| the used request again, forced with `--another` | refused by the network |
+| while an appeal had no answer | refused; after `decide --uphold`, 10 was taken |
+
 ## Two officers, two computers
 
 An order needs two officers. If both keys sit on one computer, whoever has that computer is both of them. So each
@@ -193,6 +232,14 @@ release:
 casefreeze prepare-release --contract C... --officer G... --second G... --case 1 --holder G... --out release.txt
 casefreeze approve --contract C... --request release.txt --holder G... --sign
 casefreeze submit --contract C... --request release.txt
+```
+
+So does a clawback. The second officer names both the holder and the amount, from their own reading of the order:
+
+```sh
+casefreeze prepare-clawback --contract C... --officer G... --second G... --case 1 --holder G... --amount 25.5 --out take.txt
+casefreeze approve --contract C... --request take.txt --holder G... --amount 25.5 --sign
+casefreeze submit --contract C... --request take.txt
 ```
 
 ## `watch`: what needs a person
@@ -242,7 +289,7 @@ schedule and alert on anything but 0. `watch` does not schedule itself.
 flowchart LR
     W[watch] --> C[chain]
     S[setup] -->|the issuer's key| C
-    F[freeze, revoke, confirm, release, decide, two-computer commands] --> C
+    F[freeze, revoke, confirm, release, decide, clawback, two-computer commands] --> C
     C -->|signed calls| R
     C -->|full revoke| L
     C -->|simulated calls| R[rules contract]
@@ -256,7 +303,7 @@ chain/            reads and changes the contract and trustlines through Stellar 
 setup/            what a new deployment still needs, and doing it in order
 account/          the flags of a Stellar account that matter here
 freeze/           the order of a complete freeze, and what to say when half of it fails
-casework/         confirm, release and decide: the checks before, and a look after
+casework/         confirm, release, decide and clawback: the checks before, and a look after
 watch/            the warning rules, and the scan over every case
 contract/         the case rules contract: data and calls
 trustline/        how far a holder can still use the token
@@ -286,6 +333,7 @@ disappear:
 scripts/testnet-setup.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-clawback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 ```
 
 ## Limits
@@ -300,5 +348,5 @@ scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 
 ## Still to build
 
-Taking tokens back, appeal, and a holder's status in plain words.
+Appeal, and a holder's status in plain words.
 Plan: [ROADMAP.md](ROADMAP.md).

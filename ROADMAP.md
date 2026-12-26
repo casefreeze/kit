@@ -12,3 +12,4 @@
 - [ ] 2.7 Test `watch` on an archived case and on a holder that is a contract
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
 - [ ] 2.9 `appeal` (planned issue for a contributor)
+- [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
