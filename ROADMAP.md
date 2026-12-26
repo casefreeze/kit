@@ -13,4 +13,5 @@
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
 - [ ] 2.9 `appeal` (planned issue for a contributor)
 - [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
-- [ ] 2.11 Change the officers: collect every signature, each person on their own computer
+- [x] 2.11 Change the officers: `prepare-officers`, `approve-officers`, `submit-officers`, each person on their own
+      computer (26 December 2026)

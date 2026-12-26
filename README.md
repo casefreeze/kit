@@ -43,7 +43,8 @@ do them. In PowerShell, put quotes around the list of officers.
 
 Before you use `--yes`:
 
-- **The officers, reviewer and times cannot be changed** on that contract afterwards.
+- **The reviewer and times cannot be changed** on that contract afterwards. The officers can, see
+  [Changing the officers](#changing-the-officers).
 - **Giving the token back needs two officers and the reviewer together**, and no open case. The kit has no command for
   it yet; it is the contract's `hand_back`.
 - **Holders who already trust the token keep no take-back.** Stellar applies it to trustlines made after the flag is
@@ -241,6 +242,45 @@ casefreeze prepare-clawback --contract C... --officer G... --second G... --case 
 casefreeze approve --contract C... --request take.txt --holder G... --amount 25.5 --sign
 casefreeze submit --contract C... --request take.txt
 ```
+
+## Changing the officers
+
+An officer leaves, loses a key, or a new one joins. You give the whole new list, so everyone who signs sees who will be
+an officer afterwards. Four kinds of people have to agree: the officer who sends it, a second officer, the reviewer and
+**everyone who joins**.
+
+```sh
+# First officer. Needs no key.
+casefreeze prepare-officers --contract C... --officer G... --second G... --officers G...,G...,G... --out change.txt
+
+# The second officer, the reviewer and each new officer, one after another, each on their own computer with only
+# their own key set. First look, then sign. --officers is what you were told, not what the file says.
+casefreeze approve-officers --contract C... --request change.txt --officers G...,G...,G...
+casefreeze approve-officers --contract C... --request change.txt --officers G...,G...,G... --sign
+
+# First officer, who was sent change.txt back with every signature.
+casefreeze submit-officers --contract C... --request change.txt
+```
+
+- Put your key in `CASEFREEZE_SECOND_KEY`, `CASEFREEZE_REVIEWER_KEY` or `CASEFREEZE_OFFICER_KEY`. Set only one.
+- The file goes round **in turn**. If two people sign separate copies, the kit cannot join them.
+- Signatures are good for about three days. After that, start again with `prepare-officers`.
+- Nothing is signed unless your list matches the file's. Nothing is sent until everyone the contract asks has signed.
+- Appoint at least three officers. With two, one lost key stops every release, clawback and further change.
+- You need this command: the Stellar CLI cannot sign for a new officer, whose address is inside a list.
+
+Run on testnet on 26 December 2026 by `scripts/testnet-officers.sh`, from new accounts, with one officer leaving and
+two joining, and each of the four other signers using only their own key:
+
+| What was done | Result |
+|---|---|
+| a list with one officer | refused before anything was written |
+| `approve-officers` naming other officers, and `submit-officers` before all had signed | nothing changed |
+| a key the change does not ask | refused |
+| four signatures, then `submit-officers` | the contract listed the three new officers |
+| the same file again | refused by the contract |
+| `freeze` by the officer who left | refused |
+| `freeze` by an officer who joined | case opened |
 
 ## `watch`: what needs a person
 
