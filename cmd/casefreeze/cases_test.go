@@ -252,7 +252,7 @@ func TestReleaseByTwoOfficersOnTwoComputers(t *testing.T) {
 	keys(t, nil, l.second, nil)
 	approve := []string{"approve", "--request", request, "--sign"}
 	code, out, errs = command(approve...)
-	says(t, code, out, errs, exitFailed, "give --holder")
+	says(t, code, out, errs, exitFailed, "a release, --holder")
 	code, out, errs = command(append(approve, "--holder", fakerpc.Reviewer)...)
 	says(t, code, out, errs, exitFailed, "nothing was signed")
 	code, out, errs = command(append(approve, "--holder", fakerpc.Holder)...)

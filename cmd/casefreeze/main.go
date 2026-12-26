@@ -28,21 +28,24 @@ confirm  --case N --holder G... --reason FILE --order FILE [--court]
          a second officer attaches an order, so the freeze no longer runs out
 release  --case N --holder G...
          two officers close a case, on one computer
+clawback --case N --holder G... --amount N [--another] [--yes]
+         two officers take tokens back under an ordered case; without --yes, only show
 decide   --case N --holder G... --decision FILE (--uphold | --reject)
          the reviewer answers an appeal
 
-Two officers on two computers, for an ordered freeze or a release:
+Two officers on two computers, for an ordered freeze, a release or a clawback:
 prepare          --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
 prepare-release  --officer G... --second G... --case N --holder G... --out FILE
+prepare-clawback --officer G... --second G... --case N --holder G... --amount N [--another] --out FILE
                  first officer: write the request; needs no key
-approve          --request FILE (--reason FILE --order FILE | --holder G...) [--sign]
+approve          --request FILE (--reason FILE --order FILE | --holder G... [--amount N]) [--sign]
                  second officer: check it against what you know, then sign
 submit           --request FILE [--another]
                  first officer: send it
 
 Keys are read from the environment:
-  CASEFREEZE_OFFICER_KEY   freeze, confirm, release, submit
-  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order or release on one computer
+  CASEFREEZE_OFFICER_KEY   freeze, confirm, release, clawback, submit
+  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order, release or clawback on one computer
   CASEFREEZE_REVIEWER_KEY  decide
   CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
 
@@ -50,7 +53,7 @@ Testnet only.
   watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
   others exit 0 done, 1 done but something is left to do, 2 failed; the message says why
 
-Not built yet: clawback, appeal, status.
+Not built yet: appeal, status.
 `
 
 const (
@@ -76,7 +79,9 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"release": runRelease,
 		"decide":  runDecide,
 
-		"prepare-release": runPrepareRelease,
+		"clawback":         runClawback,
+		"prepare-release":  runPrepareRelease,
+		"prepare-clawback": runPrepareClawback,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(errs, usage)
