@@ -36,6 +36,7 @@ var (
 	_ contract.Freezer   = (*Writer)(nil)
 	_ contract.Confirmer = (*Writer)(nil)
 	_ contract.Releaser  = (*Writer)(nil)
+	_ contract.Taker     = (*Writer)(nil)
 	_ contract.Decider   = (*Writer)(nil)
 )
 
@@ -93,6 +94,15 @@ func (w *Writer) Release(ctx context.Context, officer, second string, id uint64)
 		return contract.ErrSecondOfficerNeeded
 	}
 	_, err := w.joint(ctx, contract.Release{Officer: officer, Second: second, Case: id})
+	return err
+}
+
+// Clawback takes tokens back under an ordered case. Both officers sign, as for FreezeWithOrder.
+func (w *Writer) Clawback(ctx context.Context, officer, second string, id uint64, amount int64) error {
+	if officer == second {
+		return contract.ErrSecondOfficerNeeded
+	}
+	_, err := w.joint(ctx, contract.Clawback{Officer: officer, Second: second, Case: id, Amount: amount})
 	return err
 }
 

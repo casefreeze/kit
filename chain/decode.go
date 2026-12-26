@@ -102,12 +102,25 @@ func (r *record) amount(field string) int64 {
 	if !ok {
 		return 0
 	}
+	n, ok := amountOf(v)
+	if !ok {
+		r.wrong(field, v, "an amount")
+	}
+	return n
+}
+
+// amountOf is an i128 that is a classic Stellar amount.
+func amountOf(v xdr.ScVal) (int64, bool) {
 	parts, ok := v.GetI128()
 	if !ok || parts.Hi != 0 || uint64(parts.Lo) > math.MaxInt64 {
-		r.wrong(field, v, "an amount")
-		return 0
+		return 0, false
 	}
-	return int64(parts.Lo)
+	return int64(parts.Lo), true
+}
+
+// amountVal is the i128 of an amount that is not negative.
+func amountVal(n int64) xdr.ScVal {
+	return xdr.ScVal{Type: xdr.ScValTypeScvI128, I128: &xdr.Int128Parts{Lo: xdr.Uint64(n)}}
 }
 
 func (r *record) fingerprint(field string) contract.Fingerprint {

@@ -22,6 +22,7 @@ func writing(t *testing.T) (one, two *keypair.Full, client *Client, server *fake
 		"freeze":            fakerpc.U64(1),
 		"freeze_with_order": fakerpc.U64(1),
 		"release":           fakerpc.Void(),
+		"clawback":          fakerpc.Void(),
 		"config":            fakerpc.Struct(fakerpc.Config()),
 		"name":              fakerpc.Text("FAIR:" + fakerpc.Issuer),
 	})

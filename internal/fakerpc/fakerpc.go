@@ -23,6 +23,9 @@ type Server struct {
 	Call func(contract, function string, args []xdr.ScVal) (result xdr.ScVal, fail string)
 	// Lines holds the trustline flags of each account that has a trustline.
 	Lines map[string]uint32
+	// Balances and Offered hold what an account with a trustline has, and how much of it open
+	// offers hold.
+	Balances, Offered map[string]int64
 
 	// The rest is only used when something is sent.
 
@@ -33,7 +36,7 @@ type Server struct {
 	Contracts map[string]bool
 	Code      map[[32]byte]bool
 	// Approvals says who has to approve a call. When nil, the sender does, and the second officer
-	// too for freeze_with_order.
+	// too for the calls two officers make.
 	Approvals func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry
 	// DeployApprovals does the same for creating a contract.
 	DeployApprovals func(function xdr.HostFunction) []xdr.SorobanAuthorizationEntry
@@ -53,7 +56,7 @@ type Server struct {
 // New starts a server that stops when the test ends.
 func New(t *testing.T) *Server {
 	s := &Server{
-		Time: 500, Lines: map[string]uint32{}, Accounts: map[string]bool{},
+		Time: 500, Lines: map[string]uint32{}, Balances: map[string]int64{}, Offered: map[string]int64{}, Accounts: map[string]bool{},
 		Flags: map[string]uint32{}, Contracts: map[string]bool{}, Code: map[[32]byte]bool{},
 		Fee: 1000, SendStatus: "PENDING", FinalStatus: "SUCCESS", Result: U64(1),
 	}
@@ -175,7 +178,7 @@ func (s *Server) approvals(op xdr.InvokeHostFunctionOp, call xdr.InvokeContractA
 		return s.Approvals(call)
 	}
 	approvals := []xdr.SorobanAuthorizationEntry{BySender(call)}
-	if call.FunctionName == "freeze_with_order" || call.FunctionName == "release" {
+	if call.FunctionName == "freeze_with_order" || call.FunctionName == "release" || call.FunctionName == "clawback" {
 		approvals = append(approvals, ByAddress(call, *call.Args[1].Address))
 	}
 	return approvals
@@ -226,8 +229,12 @@ func (s *Server) entries(keys []string) (any, error) {
 			TrustLine: &xdr.TrustLineEntry{
 				AccountId: line.AccountId,
 				Asset:     line.Asset,
-				Limit:     1,
+				Balance:   xdr.Int64(s.Balances[line.AccountId.Address()]),
+				Limit:     1 << 62,
 				Flags:     xdr.Uint32(flags),
+				Ext: xdr.TrustLineEntryExt{V: 1, V1: &xdr.TrustLineEntryV1{
+					Liabilities: xdr.Liabilities{Selling: xdr.Int64(s.Offered[line.AccountId.Address()])},
+				}},
 			},
 		})
 		if err != nil {

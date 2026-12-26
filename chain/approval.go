@@ -9,11 +9,12 @@ import (
 
 	"github.com/casefreeze/kit/contract"
 	"github.com/stellar/go-stellar-sdk/keypair"
+	protocol "github.com/stellar/go-stellar-sdk/protocols/rpc"
 	"github.com/stellar/go-stellar-sdk/txnbuild"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
-// An ordered freeze and a release need two officers, who should not have to share a computer. An
+// An ordered freeze, a release and a clawback need two officers, who should not have to share a computer. An
 // Approval is what passes between them: the first prepares it without any key, the second signs it
 // on their own machine, and the first sends the call with it. It holds exactly what gets signed and nothing
 // else, so there is no description beside it that could say something different.
@@ -47,8 +48,8 @@ func (a Approval) Signed() bool {
 	return err == nil && credentials.Signature.Type != xdr.ScValTypeScvVoid
 }
 
-// Inspect says what an approval is for. It refuses anything that is not an ordered freeze or a
-// release on this contract, asked of that call's own second officer.
+// Inspect says what an approval is for. It refuses anything that is not an ordered freeze, a
+// release or a clawback on this contract, asked of that call's own second officer.
 func (c *Client) Inspect(a Approval) (contract.JointCall, error) {
 	root := a.entry.RootInvocation
 	call := root.Function.ContractFn
@@ -93,17 +94,7 @@ func (c *Client) PrepareApproval(ctx context.Context, joint contract.JointCall) 
 	if first == second {
 		return none, contract.ErrSecondOfficerNeeded
 	}
-	function, args, err := jointArgs(joint)
-	if err != nil {
-		return none, err
-	}
-	call, err := c.rulesCall(function, args...)
-	if err != nil {
-		return none, err
-	}
-	resp, err := c.simulateOp(ctx, c.rules, first, 0, function, &txnbuild.InvokeHostFunction{
-		HostFunction: xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &call},
-	})
+	resp, err := c.ask(ctx, joint)
 	if err != nil {
 		return none, err
 	}
@@ -126,6 +117,29 @@ func (c *Client) PrepareApproval(ctx context.Context, joint contract.JointCall) 
 		return approval, nil
 	}
 	return none, errors.New("the contract did not ask for a second officer")
+}
+
+// CheckClawback asks the contract whether it would allow this. Nothing is signed or sent.
+func (c *Client) CheckClawback(ctx context.Context, call contract.Clawback) error {
+	_, err := c.ask(ctx, call)
+	return err
+}
+
+// ask simulates a call of two officers, so the contract can refuse it before anyone signs.
+func (c *Client) ask(ctx context.Context, joint contract.JointCall) (protocol.SimulateTransactionResponse, error) {
+	var none protocol.SimulateTransactionResponse
+	function, args, err := jointArgs(joint)
+	if err != nil {
+		return none, err
+	}
+	call, err := c.rulesCall(function, args...)
+	if err != nil {
+		return none, err
+	}
+	first, _ := joint.Officers()
+	return c.simulateOp(ctx, c.rules, first, 0, function, &txnbuild.InvokeHostFunction{
+		HostFunction: xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &call},
+	})
 }
 
 // SignApproval signs as the second officer. The signature is good for about a day.
@@ -234,6 +248,15 @@ func jointArgs(joint contract.JointCall) (string, []xdr.ScVal, error) {
 			return "", nil, err
 		}
 		return "release", append(args, u64Val(call.Case)), nil
+	case contract.Clawback:
+		args, err := addresses(call.Officer, call.Second)
+		if err != nil {
+			return "", nil, err
+		}
+		if call.Amount <= 0 {
+			return "", nil, contract.ErrBadAmount
+		}
+		return "clawback", append(args, u64Val(call.Case), amountVal(call.Amount)), nil
 	default:
 		return "", nil, fmt.Errorf("two officers cannot approve a %T", joint)
 	}
@@ -277,6 +300,23 @@ func parseJoint(function string, args []xdr.ScVal) (contract.JointCall, error) {
 		}
 		release.Case = uint64(id)
 		return release, nil
+	case function == "clawback" && len(args) == 4:
+		var take contract.Clawback
+		var err error
+		for i, into := range []*string{&take.Officer, &take.Second} {
+			if *into, err = addressString(args[i]); err != nil {
+				return nil, fmt.Errorf("the approval is malformed: %w", err)
+			}
+		}
+		id, ok := args[2].GetU64()
+		if !ok {
+			return nil, errors.New("the approval is malformed: the case number is missing")
+		}
+		take.Case = uint64(id)
+		if take.Amount, ok = amountOf(args[3]); !ok || take.Amount == 0 {
+			return nil, errors.New("the approval is malformed: the amount is missing")
+		}
+		return take, nil
 	default:
 		return nil, fmt.Errorf("the approval is for %q, which is not a call two officers approve here", function)
 	}

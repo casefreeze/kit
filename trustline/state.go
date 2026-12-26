@@ -16,3 +16,12 @@ const (
 	// balance can cause this by deleting it.
 	Missing
 )
+
+// Holding is what a holder has of the token, in its smallest unit.
+type Holding struct {
+	Balance int64
+	// Offered is the part held by the holder's open offers, which cannot be taken while they stand.
+	Offered int64
+	// Clawback says the holder's trustline lets the issuer take tokens back.
+	Clawback bool
+}
