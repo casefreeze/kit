@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/stellar/go-stellar-sdk/keypair"
 	"github.com/stellar/go-stellar-sdk/network"
 	protocol "github.com/stellar/go-stellar-sdk/protocols/rpc"
 	"github.com/stellar/go-stellar-sdk/strkey"
@@ -38,11 +37,11 @@ func (c *Client) account(ctx context.Context, address string) (txnbuild.Account,
 	return account, sequence, nil
 }
 
-// send signs one operation with the sender's key, sends it, and waits for the result.
-func (c *Client) send(ctx context.Context, sequence int64, sender *keypair.Full, op txnbuild.Operation) (protocol.GetTransactionResponse, error) {
+// send signs one operation for the sender's account, sends it, and waits for the result.
+func (c *Client) send(ctx context.Context, sequence int64, sender signer, op txnbuild.Operation) (protocol.GetTransactionResponse, error) {
 	var none protocol.GetTransactionResponse
 	tx, err := txnbuild.NewTransaction(txnbuild.TransactionParams{
-		SourceAccount:        &txnbuild.SimpleAccount{AccountID: sender.Address(), Sequence: sequence},
+		SourceAccount:        &txnbuild.SimpleAccount{AccountID: sender.account, Sequence: sequence},
 		IncrementSequenceNum: true,
 		Operations:           []txnbuild.Operation{op},
 		BaseFee:              baseFee,
@@ -51,7 +50,7 @@ func (c *Client) send(ctx context.Context, sequence int64, sender *keypair.Full,
 	if err != nil {
 		return none, err
 	}
-	if tx, err = tx.Sign(network.TestNetworkPassphrase, sender); err != nil {
+	if tx, err = tx.Sign(network.TestNetworkPassphrase, sender.key); err != nil {
 		return none, err
 	}
 	hash, err := tx.HashHex(network.TestNetworkPassphrase)

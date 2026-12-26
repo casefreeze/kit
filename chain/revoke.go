@@ -38,7 +38,7 @@ func (c *Client) FullRevoke(ctx context.Context, issuer *keypair.Full, holder st
 	if err != nil {
 		return err
 	}
-	_, err = c.send(ctx, sequence, issuer, &txnbuild.SetTrustLineFlags{
+	_, err = c.send(ctx, sequence, own(issuer), &txnbuild.SetTrustLineFlags{
 		Trustor: holder,
 		Asset:   txnbuild.CreditAsset{Code: code, Issuer: tokenIssuer},
 		ClearFlags: []txnbuild.TrustLineFlag{

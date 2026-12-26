@@ -8,6 +8,7 @@ import (
 
 	"github.com/stellar/go-stellar-sdk/keypair"
 	"github.com/stellar/go-stellar-sdk/network"
+	"github.com/stellar/go-stellar-sdk/strkey"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
@@ -74,13 +75,13 @@ func (s *Server) send(envelope string) (any, error) {
 	if len(tx.Signatures()) != 1 {
 		return nil, errors.New("want one signature")
 	}
-	if err := keypair.MustParseAddress(sender).Verify(hash[:], tx.Signatures()[0].Signature); err != nil {
-		return nil, fmt.Errorf("the sender's signature is wrong: %w", err)
+	if !s.signedBySender(sender, hash[:], tx.Signatures()[0].Signature) {
+		return nil, errors.New("the sender's signature is wrong")
 	}
 	op := tx.Operations()[0]
 	if invoke, ok := op.Body.GetInvokeHostFunctionOp(); ok {
 		for _, entry := range invoke.Auth {
-			if err := verifyApproval(entry); err != nil {
+			if err := s.verifyApproval(entry); err != nil {
 				return nil, err
 			}
 		}
@@ -92,8 +93,22 @@ func (s *Server) send(envelope string) (any, error) {
 	return map[string]any{"status": s.SendStatus, "hash": "00"}, nil
 }
 
+// signedBySender says whether the signature is by a key that counts for the sender's account.
+func (s *Server) signedBySender(sender string, hash, signature []byte) bool {
+	keys := []string{sender}
+	for other := range s.keys(sender).Others {
+		keys = append(keys, other)
+	}
+	for _, key := range keys {
+		if s.counts(sender, key) && keypair.MustParseAddress(key).Verify(hash, signature) == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // verifyApproval checks a signed approval the way the network does.
-func verifyApproval(entry xdr.SorobanAuthorizationEntry) error {
+func (s *Server) verifyApproval(entry xdr.SorobanAuthorizationEntry) error {
 	var credentials *xdr.SorobanAddressCredentials
 	id := xdr.Hash(network.ID(network.TestNetworkPassphrase))
 	var preimage xdr.HashIdPreimage
@@ -148,7 +163,18 @@ func verifyApproval(entry xdr.SorobanAuthorizationEntry) error {
 	if !ok {
 		return errors.New("the signature has the wrong shape")
 	}
-	if err := keypair.MustParseAddress(address).Verify(payload[:], signature); err != nil {
+	public, ok := (*fields)[0].Val.GetBytes()
+	if !ok {
+		return errors.New("the signature has the wrong shape")
+	}
+	key, err := strkey.Encode(strkey.VersionByteAccountID, public)
+	if err != nil {
+		return err
+	}
+	if !s.counts(address, key) {
+		return fmt.Errorf("%s does not sign for %s", key, address)
+	}
+	if err := keypair.MustParseAddress(key).Verify(payload[:], signature); err != nil {
 		return fmt.Errorf("the approval of %s is wrong: %w", address, err)
 	}
 	return nil

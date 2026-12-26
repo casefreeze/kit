@@ -27,7 +27,9 @@ func newBoard(t *testing.T) *board {
 	b.officers = []*keypair.Full{b.one, b.two}
 	b.changesTo = []*keypair.Full{b.one, b.joiner}
 	b.after = b.one.Address() + "," + b.joiner.Address()
-	b.server.Accounts[b.one.Address()] = true
+	for _, person := range []*keypair.Full{b.one, b.two, b.reviewer, b.joiner} {
+		b.server.Accounts[person.Address()] = true
+	}
 	b.server.Call = func(_, function string, _ []xdr.ScVal) (xdr.ScVal, string) {
 		if function != "config" {
 			return fakerpc.Void(), ""

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/casefreeze/kit/contract"
 	"github.com/stellar/go-stellar-sdk/keypair"
@@ -107,17 +109,36 @@ func (w *Writer) Clawback(ctx context.Context, officer, second string, id uint64
 	return err
 }
 
-// Decide answers an appeal with the reviewer's key.
+// Decide answers an appeal, with the reviewer's own key or a spare one on their account.
 func (w *Writer) Decide(ctx context.Context, id uint64, upheld bool, decision contract.Fingerprint) error {
 	config, err := w.client.Config(ctx)
 	if err != nil {
 		return err
 	}
-	if _, ok := w.keys[config.Reviewer]; !ok {
-		return fmt.Errorf("only the reviewer can decide, and no key was given for %s", config.Reviewer)
+	key, err := w.keyFor(ctx, config.Reviewer, config.Officers)
+	if err != nil {
+		return fmt.Errorf("only the reviewer can decide: %w", err)
 	}
-	_, err = w.invoke(ctx, config.Reviewer, w.signHere(), "decide", u64Val(id), boolVal(upheld), bytesVal(decision[:]))
+	as := *w
+	as.keys = map[string]*keypair.Full{config.Reviewer: key}
+	_, err = as.invoke(ctx, config.Reviewer, as.signHere(), "decide", u64Val(id), boolVal(upheld), bytesVal(decision[:]))
 	return err
+}
+
+// keyFor is the key given to the writer that can sign for the account.
+func (w *Writer) keyFor(ctx context.Context, address string, officers []string) (*keypair.Full, error) {
+	err := fmt.Errorf("no key was given for %s", address)
+	// The account's own key first, then any other.
+	candidates := slices.Collect(maps.Values(w.keys))
+	if key, ok := w.keys[address]; ok {
+		candidates = []*keypair.Full{key}
+	}
+	for _, key := range candidates {
+		if err = w.client.maySign(ctx, address, key, officers); err == nil {
+			return key, nil
+		}
+	}
+	return nil, err
 }
 
 // joint makes a call that two officers have to agree to.
@@ -174,7 +195,7 @@ func (w *Writer) invoke(ctx context.Context, sender string, approve countersign,
 	if err != nil {
 		return none, err
 	}
-	return w.client.submit(ctx, senderKey, w.client.rules, function, xdr.HostFunction{
+	return w.client.submit(ctx, signer{sender, senderKey}, w.client.rules, function, xdr.HostFunction{
 		Type:           xdr.HostFunctionTypeHostFunctionTypeInvokeContract,
 		InvokeContract: &call,
 	}, func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry) error {
@@ -185,15 +206,15 @@ func (w *Writer) invoke(ctx context.Context, sender string, approve countersign,
 // submit runs one host function on the chain. The first simulation says who has to approve. approve
 // checks and signs that. The second simulation runs with the signatures, so it checks them and
 // measures what the call will really cost.
-func (c *Client) submit(ctx context.Context, sender *keypair.Full, target, label string, function xdr.HostFunction,
+func (c *Client) submit(ctx context.Context, sender signer, target, label string, function xdr.HostFunction,
 	approve func(context.Context, []xdr.SorobanAuthorizationEntry) error) (protocol.GetTransactionResponse, error) {
 	var none protocol.GetTransactionResponse
 	op := &txnbuild.InvokeHostFunction{HostFunction: function}
-	_, sequence, err := c.account(ctx, sender.Address())
+	_, sequence, err := c.account(ctx, sender.account)
 	if err != nil {
 		return none, err
 	}
-	first, err := c.simulateOp(ctx, target, sender.Address(), sequence, label, op)
+	first, err := c.simulateOp(ctx, target, sender.account, sequence, label, op)
 	if err != nil {
 		return none, err
 	}
@@ -203,7 +224,7 @@ func (c *Client) submit(ctx context.Context, sender *keypair.Full, target, label
 	if err := approve(ctx, op.Auth); err != nil {
 		return none, err
 	}
-	second, err := c.simulateOp(ctx, target, sender.Address(), sequence, label, op)
+	second, err := c.simulateOp(ctx, target, sender.account, sequence, label, op)
 	if err != nil {
 		return none, err
 	}

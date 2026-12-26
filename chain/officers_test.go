@@ -29,7 +29,9 @@ func newRotating(t *testing.T) *rotating {
 		"config":          fakerpc.Struct(config),
 		"rotate_officers": fakerpc.Void(),
 	})
-	r.server.Accounts[r.one.Address()] = true
+	for _, person := range []*keypair.Full{r.one, r.two, r.reviewer, r.joiner} {
+		r.server.Accounts[person.Address()] = true
+	}
 	r.server.Approvals = fakerpc.ForRotation(r.reviewer.Address(), r.one.Address(), r.two.Address())
 	r.rotation = contract.Rotation{Officer: r.one.Address(), Second: r.two.Address(),
 		Officers: []string{r.one.Address(), r.joiner.Address()}}

@@ -8,4 +8,23 @@ type State struct {
 	Revocable, Clawback bool
 	// Immutable means the account's flags can never be changed again.
 	Immutable bool
+	// Keys holds the weight of every key that counts for the account, its own included. A key
+	// with no weight is not in it.
+	Keys map[string]uint32
+	// Needs is the weight a signature has to reach.
+	Needs uint32
+}
+
+// ActsAlone says whether this key's signature is enough by itself.
+func (s State) ActsAlone(key string) bool { return s.Keys[key] > 0 && s.Keys[key] >= s.Needs }
+
+// AloneKeys is how many keys can each act by themselves. With only one, losing it locks the account.
+func (s State) AloneKeys() int {
+	n := 0
+	for key := range s.Keys {
+		if s.ActsAlone(key) {
+			n++
+		}
+	}
+	return n
 }

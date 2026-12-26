@@ -173,7 +173,8 @@ func (c *Client) PrepareRotation(ctx context.Context, rotation contract.Rotation
 	return file, nil
 }
 
-// SignRotation signs one person's line and leaves the others as they are.
+// SignRotation signs one person's line and leaves the others as they are. The key is that person's
+// own, or a spare one on their account.
 func (c *Client) SignRotation(ctx context.Context, f RotationFile, key *keypair.Full) (RotationFile, error) {
 	var none RotationFile
 	if _, err := c.InspectRotation(f); err != nil {
@@ -188,24 +189,57 @@ func (c *Client) SignRotation(ctx context.Context, f RotationFile, key *keypair.
 	if err != nil {
 		return none, err
 	}
+	line, err := c.lineFor(ctx, signed, key)
+	if err != nil {
+		return none, err
+	}
 	latest, err := c.latestLedger(ctx)
 	if err != nil {
 		return none, err
 	}
-	for i := range signed.approvals {
-		address, err := signed.approvals[i].from()
-		if err != nil {
-			return none, err
-		}
-		if address != key.Address() {
-			continue
-		}
-		if err := signEntry(&signed.approvals[i].entry, key, latest+rotationValidLedgers); err != nil {
-			return none, err
-		}
-		return signed, nil
+	if err := signEntry(&signed.approvals[line].entry, key, latest+rotationValidLedgers); err != nil {
+		return none, err
 	}
-	return none, fmt.Errorf("this change does not ask %s to sign", key.Address())
+	return signed, nil
+}
+
+// lineFor is the line the key may sign: the one asking the key's own account, or else the only one
+// asking an account that lists it. The network would refuse a wrong signature only after everyone
+// else had signed, so it is checked here.
+func (c *Client) lineFor(ctx context.Context, f RotationFile, key *keypair.Full) (int, error) {
+	config, err := c.Config(ctx)
+	if err != nil {
+		return 0, err
+	}
+	addresses := make([]string, len(f.approvals))
+	for i, approval := range f.approvals {
+		if addresses[i], err = approval.from(); err != nil {
+			return 0, err
+		}
+	}
+	if i := slices.Index(addresses, key.Address()); i >= 0 {
+		return i, c.maySign(ctx, key.Address(), key, config.Officers)
+	}
+	var found []int
+	var refused error
+	for i, address := range addresses {
+		err := c.maySign(ctx, address, key, config.Officers)
+		switch {
+		case err == nil:
+			found = append(found, i)
+		case !errors.Is(err, errNotItsKey):
+			refused = err
+		}
+	}
+	switch {
+	case len(found) == 1:
+		return found[0], nil
+	case len(found) > 1:
+		return 0, errors.New("that key signs for more than one of the people asked; each has to use a key of their own")
+	case refused != nil:
+		return 0, refused
+	}
+	return 0, fmt.Errorf("this change does not ask %s to sign", key.Address())
 }
 
 // WithRotation is a writer that uses a file everyone else has signed.

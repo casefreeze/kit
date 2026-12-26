@@ -54,7 +54,7 @@ submit-officers  --request FILE
 Keys are read from the environment:
   CASEFREEZE_OFFICER_KEY   freeze, confirm, release, clawback, submit
   CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order, release or clawback on one computer
-  CASEFREEZE_REVIEWER_KEY  decide
+  CASEFREEZE_REVIEWER_KEY  decide; the reviewer's own key, or a spare one on their account
   CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
 approve-officers --sign takes the one of the first three keys that is yours, and only one.
 

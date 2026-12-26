@@ -35,6 +35,8 @@ type Server struct {
 	Flags     map[string]uint32
 	Contracts map[string]bool
 	Code      map[[32]byte]bool
+	// Keys changes which keys count for an account. An account not in it has only its own.
+	Keys map[string]AccountKeys
 	// Approvals says who has to approve a call. When nil, the sender does, and the second officer
 	// too for the calls two officers make.
 	Approvals func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry
@@ -53,11 +55,35 @@ type Server struct {
 	OnSend func(op xdr.Operation)
 }
 
+// AccountKeys is who can sign for an account, as its ledger entry says.
+type AccountKeys struct {
+	// Own is the weight of the account's own key, and Needs what a signature has to reach.
+	Own, Needs byte
+	Others     map[string]uint32
+}
+
+func (s *Server) keys(account string) AccountKeys {
+	if keys, ok := s.Keys[account]; ok {
+		return keys
+	}
+	return AccountKeys{Own: 1}
+}
+
+// counts says whether this key's signature alone is enough for the account.
+func (s *Server) counts(account, key string) bool {
+	keys := s.keys(account)
+	weight := keys.Others[key]
+	if key == account {
+		weight = uint32(keys.Own)
+	}
+	return weight > 0 && weight >= uint32(keys.Needs)
+}
+
 // New starts a server that stops when the test ends.
 func New(t *testing.T) *Server {
 	s := &Server{
 		Time: 500, Lines: map[string]uint32{}, Balances: map[string]int64{}, Offered: map[string]int64{}, Accounts: map[string]bool{},
-		Flags: map[string]uint32{}, Contracts: map[string]bool{}, Code: map[[32]byte]bool{},
+		Flags: map[string]uint32{}, Contracts: map[string]bool{}, Code: map[[32]byte]bool{}, Keys: map[string]AccountKeys{},
 		Fee: 1000, SendStatus: "PENDING", FinalStatus: "SUCCESS", Result: U64(1),
 	}
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +149,7 @@ func (s *Server) simulate(envelope string) (any, error) {
 	}
 	// A call that already carries approvals has them checked, as on the real network.
 	for _, entry := range op.Auth {
-		if err := verifyApproval(entry); err != nil {
+		if err := s.verifyApproval(entry); err != nil {
 			return map[string]any{"error": "HostError: Error(Auth, InvalidAction) " + err.Error()}, nil
 		}
 	}
@@ -206,11 +232,21 @@ func (s *Server) entries(keys []string) (any, error) {
 			if !s.Accounts[account.AccountId.Address()] {
 				continue
 			}
+			keys := s.keys(account.AccountId.Address())
+			var signers []xdr.Signer
+			for address, weight := range keys.Others {
+				var signer xdr.SignerKey
+				if err := signer.SetAddress(address); err != nil {
+					return nil, err
+				}
+				signers = append(signers, xdr.Signer{Key: signer, Weight: xdr.Uint32(weight)})
+			}
 			data, err := xdr.MarshalBase64(xdr.LedgerEntryData{
 				Type: xdr.LedgerEntryTypeAccount,
 				Account: &xdr.AccountEntry{
-					AccountId: account.AccountId, SeqNum: 10,
-					Flags: xdr.Uint32(s.Flags[account.AccountId.Address()]),
+					AccountId: account.AccountId, SeqNum: 10, Signers: signers,
+					Thresholds: xdr.Thresholds{keys.Own, 0, keys.Needs, 0},
+					Flags:      xdr.Uint32(s.Flags[account.AccountId.Address()]),
 				},
 			})
 			if err != nil {

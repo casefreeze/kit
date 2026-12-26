@@ -11,7 +11,6 @@ import (
 	"github.com/stellar/go-stellar-sdk/clients/rpcclient"
 	"github.com/stellar/go-stellar-sdk/keypair"
 	"github.com/stellar/go-stellar-sdk/network"
-	protocol "github.com/stellar/go-stellar-sdk/protocols/rpc"
 	"github.com/stellar/go-stellar-sdk/strkey"
 	"github.com/stellar/go-stellar-sdk/txnbuild"
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -34,32 +33,9 @@ func NewDeployer(rpcURL string, issuer *keypair.Full) *Deployer {
 // Issuer is the account the key belongs to.
 func (d *Deployer) Issuer() string { return d.issuer.Address() }
 
-// Account reads an account's flags.
+// Account reads an account's flags and keys.
 func (d *Deployer) Account(ctx context.Context, address string) (account.State, error) {
-	var none account.State
-	id, err := xdr.AddressToAccountId(address)
-	if err != nil {
-		return none, fmt.Errorf("%q is not an account: %w", address, err)
-	}
-	var key xdr.LedgerKey
-	if err := key.SetAccount(id); err != nil {
-		return none, err
-	}
-	entry, err := d.entry(ctx, key)
-	if err != nil || entry == nil {
-		return none, err
-	}
-	found, ok := entry.GetAccount()
-	if !ok {
-		return none, fmt.Errorf("reading the account %s: got %s", address, entry.Type)
-	}
-	flags := xdr.AccountFlags(found.Flags)
-	return account.State{
-		Exists:    true,
-		Revocable: flags&xdr.AccountFlagsAuthRevocableFlag != 0,
-		Clawback:  flags&xdr.AccountFlagsAuthClawbackEnabledFlag != 0,
-		Immutable: flags&xdr.AccountFlagsAuthImmutableFlag != 0,
-	}, nil
+	return d.client.Account(ctx, address)
 }
 
 // EnableClawback lets the issuer freeze holders and take tokens back from trustlines made from now on.
@@ -68,7 +44,7 @@ func (d *Deployer) EnableClawback(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = d.client.send(ctx, sequence, d.issuer, &txnbuild.SetOptions{
+	_, err = d.client.send(ctx, sequence, own(d.issuer), &txnbuild.SetOptions{
 		SetFlags: []txnbuild.AccountFlag{txnbuild.AuthRevocable, txnbuild.AuthClawbackEnabled},
 	})
 	return err
@@ -93,7 +69,7 @@ func (d *Deployer) Exists(ctx context.Context, address string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	entry, err := d.entry(ctx, xdr.LedgerKey{
+	entry, err := d.client.entry(ctx, xdr.LedgerKey{
 		Type: xdr.LedgerEntryTypeContractData,
 		ContractData: &xdr.LedgerKeyContractData{
 			Contract:   *v.Address,
@@ -134,7 +110,7 @@ func (d *Deployer) TokenAdmin(ctx context.Context, token string) (string, error)
 
 // Uploaded says whether this code is already on the chain.
 func (d *Deployer) Uploaded(ctx context.Context, hash [32]byte) (bool, error) {
-	entry, err := d.entry(ctx, xdr.LedgerKey{
+	entry, err := d.client.entry(ctx, xdr.LedgerKey{
 		Type:         xdr.LedgerEntryTypeContractCode,
 		ContractCode: &xdr.LedgerKeyContractCode{Hash: hash},
 	})
@@ -261,30 +237,10 @@ func (d *Deployer) submit(ctx context.Context, label string, function xdr.HostFu
 		return onlySender(approvals, function)
 	}
 	// No target: a refusal here is not the rules contract's, so its error numbers do not apply.
-	_, err := d.client.submit(ctx, d.issuer, "", label, function, onlyThis)
+	_, err := d.client.submit(ctx, own(d.issuer), "", label, function, onlyThis)
 	return err
 }
 
 func (d *Deployer) asset(code string) (xdr.Asset, error) {
 	return txnbuild.CreditAsset{Code: code, Issuer: d.Issuer()}.ToXDR()
-}
-
-// entry is one ledger entry, or nil when there is none.
-func (d *Deployer) entry(ctx context.Context, key xdr.LedgerKey) (*xdr.LedgerEntryData, error) {
-	encoded, err := xdr.MarshalBase64(key)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := d.client.rpc.GetLedgerEntries(ctx, protocol.GetLedgerEntriesRequest{Keys: []string{encoded}})
-	if err != nil {
-		return nil, fmt.Errorf("reading the ledger: %w", err)
-	}
-	if len(resp.Entries) == 0 {
-		return nil, nil
-	}
-	var entry xdr.LedgerEntryData
-	if err := xdr.SafeUnmarshalBase64(resp.Entries[0].DataXDR, &entry); err != nil {
-		return nil, fmt.Errorf("reading the ledger: %w", err)
-	}
-	return &entry, nil
 }

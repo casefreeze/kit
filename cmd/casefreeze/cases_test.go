@@ -263,3 +263,18 @@ func TestReleaseByTwoOfficersOnTwoComputers(t *testing.T) {
 	says(t, code, out, errs, exitComplete, "case 3 is closed", "can send again")
 	l.sent(t, "release")
 }
+
+func TestDecideWithASpareKey(t *testing.T) {
+	l := liveCase(t)
+	spare := keypair.MustRandom()
+	l.server.Keys[l.reviewer.Address()] = fakerpc.AccountKeys{Others: map[string]uint32{spare.Address(): 1}}
+	// The first key no longer counts for the account.
+	code, out, errs := l.on("decide", "--decision", l.decision, "--uphold")
+	says(t, code, out, errs, exitFailed, "does not sign for")
+	t.Setenv(reviewerKey, spare.Seed())
+	code, out, errs = l.on("decide", "--decision", l.decision, "--uphold")
+	says(t, code, out, errs, exitComplete, "the answer is recorded")
+	if len(l.server.Sent) != 1 || strings.Contains(out+errs, spare.Seed()[:20]) {
+		t.Errorf("%d sent\n%s", len(l.server.Sent), out)
+	}
+}
