@@ -155,37 +155,44 @@ func (w *Writer) signHere(approvers ...string) countersign {
 func (w *Writer) invoke(ctx context.Context, sender string, approve countersign, function string,
 	args ...xdr.ScVal) (protocol.GetTransactionResponse, error) {
 	var none protocol.GetTransactionResponse
-	c := w.client
 	senderKey, err := w.key(sender)
 	if err != nil {
 		return none, err
 	}
-	call, err := c.rulesCall(function, args...)
+	call, err := w.client.rulesCall(function, args...)
 	if err != nil {
 		return none, err
 	}
-	op := &txnbuild.InvokeHostFunction{HostFunction: xdr.HostFunction{
+	return w.client.submit(ctx, senderKey, w.client.rules, function, xdr.HostFunction{
 		Type:           xdr.HostFunctionTypeHostFunctionTypeInvokeContract,
 		InvokeContract: &call,
-	}}
+	}, func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry) error {
+		return approve(ctx, approvals, call)
+	})
+}
 
-	_, sequence, err := c.account(ctx, sender)
+// submit runs one host function on the chain. The first simulation says who has to approve. approve
+// checks and signs that. The second simulation runs with the signatures, so it checks them and
+// measures what the call will really cost.
+func (c *Client) submit(ctx context.Context, sender *keypair.Full, target, label string, function xdr.HostFunction,
+	approve func(context.Context, []xdr.SorobanAuthorizationEntry) error) (protocol.GetTransactionResponse, error) {
+	var none protocol.GetTransactionResponse
+	op := &txnbuild.InvokeHostFunction{HostFunction: function}
+	_, sequence, err := c.account(ctx, sender.Address())
 	if err != nil {
 		return none, err
 	}
-	// The first simulation says who has to approve. The second runs with the signed approvals, so
-	// it checks them and measures what the call will really cost.
-	first, err := c.simulateOp(ctx, sender, sequence, function, op)
+	first, err := c.simulateOp(ctx, target, sender.Address(), sequence, label, op)
 	if err != nil {
 		return none, err
 	}
 	if op.Auth, err = approvalsOf(first); err != nil {
 		return none, err
 	}
-	if err := approve(ctx, op.Auth, call); err != nil {
+	if err := approve(ctx, op.Auth); err != nil {
 		return none, err
 	}
-	second, err := c.simulateOp(ctx, sender, sequence, function, op)
+	second, err := c.simulateOp(ctx, target, sender.Address(), sequence, label, op)
 	if err != nil {
 		return none, err
 	}
@@ -195,13 +202,12 @@ func (w *Writer) invoke(ctx context.Context, sender string, approve countersign,
 	}
 	var data xdr.SorobanTransactionData
 	if err := xdr.SafeUnmarshalBase64(second.TransactionDataXDR, &data); err != nil {
-		return none, fmt.Errorf("%s: reading the simulation: %w", function, err)
+		return none, fmt.Errorf("%s: reading the simulation: %w", label, err)
 	}
 	// A little more than quoted, because the ledger may move on before this is included.
 	data.ResourceFee = xdr.Int64(min(second.MinResourceFee*6/5, maxResourceFee))
 	op.Ext = xdr.TransactionExt{V: 1, SorobanData: &data}
-
-	return c.send(ctx, sequence, senderKey, op)
+	return c.send(ctx, sequence, sender, op)
 }
 
 // rulesCall is a call to the rules contract.
@@ -221,7 +227,7 @@ func (c *Client) latestLedger(ctx context.Context) (uint32, error) {
 	return latest.Sequence, nil
 }
 
-func (c *Client) simulateOp(ctx context.Context, source string, sequence int64, function string,
+func (c *Client) simulateOp(ctx context.Context, target, source string, sequence int64, function string,
 	op *txnbuild.InvokeHostFunction) (protocol.SimulateTransactionResponse, error) {
 	var none protocol.SimulateTransactionResponse
 	tx, err := txnbuild.NewTransaction(txnbuild.TransactionParams{
@@ -243,14 +249,18 @@ func (c *Client) simulateOp(ctx context.Context, source string, sequence int64, 
 		return none, fmt.Errorf("%s: asking the RPC server: %w", function, err)
 	}
 	if resp.Error != "" {
-		return none, c.refusal(c.rules, function, resp.Error)
+		return none, c.refusal(target, function, resp.Error)
 	}
 	return resp, nil
 }
 
 func approvalsOf(resp protocol.SimulateTransactionResponse) ([]xdr.SorobanAuthorizationEntry, error) {
-	if len(resp.Results) != 1 || resp.Results[0].AuthXDR == nil {
+	if len(resp.Results) != 1 {
 		return nil, errors.New("the RPC server did not say who has to approve")
+	}
+	// Some calls, such as uploading code, need nobody's approval.
+	if resp.Results[0].AuthXDR == nil {
+		return nil, nil
 	}
 	approvals := make([]xdr.SorobanAuthorizationEntry, len(*resp.Results[0].AuthXDR))
 	for i, encoded := range *resp.Results[0].AuthXDR {

@@ -101,7 +101,7 @@ func (c *Client) PrepareApproval(ctx context.Context, joint contract.JointCall) 
 	if err != nil {
 		return none, err
 	}
-	resp, err := c.simulateOp(ctx, first, 0, function, &txnbuild.InvokeHostFunction{
+	resp, err := c.simulateOp(ctx, c.rules, first, 0, function, &txnbuild.InvokeHostFunction{
 		HostFunction: xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &call},
 	})
 	if err != nil {
