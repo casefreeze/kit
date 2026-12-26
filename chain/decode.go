@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/casefreeze/kit/contract"
+	"github.com/stellar/go-stellar-sdk/keypair"
 	"github.com/stellar/go-stellar-sdk/strkey"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -228,6 +229,20 @@ func addressVal(address string) (xdr.ScVal, error) {
 		return xdr.ScVal{}, errors.New("must be an account (G...) or contract (C...) address")
 	}
 	return xdr.ScVal{Type: xdr.ScValTypeScvAddress, Address: &sc}, nil
+}
+
+func bytesVal(b []byte) xdr.ScVal {
+	v := xdr.ScBytes(b)
+	return xdr.ScVal{Type: xdr.ScValTypeScvBytes, Bytes: &v}
+}
+
+func boolVal(b bool) xdr.ScVal {
+	return xdr.ScVal{Type: xdr.ScValTypeScvBool, B: &b}
+}
+
+// keyBytes is the 32 bytes of an account's public key.
+func keyBytes(key *keypair.Full) []byte {
+	return strkey.MustDecode(strkey.VersionByteAccountID, key.Address())
 }
 
 func u64Val(n uint64) xdr.ScVal {

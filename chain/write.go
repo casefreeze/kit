@@ -1,0 +1,223 @@
+package chain
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/casefreeze/kit/contract"
+	"github.com/stellar/go-stellar-sdk/keypair"
+	protocol "github.com/stellar/go-stellar-sdk/protocols/rpc"
+	"github.com/stellar/go-stellar-sdk/txnbuild"
+	"github.com/stellar/go-stellar-sdk/xdr"
+)
+
+const (
+	// The most one call may cost in resource fees. The RPC server quotes the fee, and a dishonest
+	// one must not be able to empty an officer's account. This is a testnet figure: its storage
+	// fees rose sharply in December 2026 and its XLM is free. Mainnet would need its own.
+	maxResourceFee = 200 * 10_000_000 // 200 XLM in stroops
+	// How long an approval stays good, in ledgers of about five seconds.
+	approvalLedgers = 60
+)
+
+// Writer changes cases, signing with the keys it was given.
+type Writer struct {
+	client *Client
+	keys   map[string]*keypair.Full
+}
+
+var _ contract.Freezer = (*Writer)(nil)
+
+// Writer returns a writer that can sign for these keys.
+func (c *Client) Writer(keys ...*keypair.Full) *Writer {
+	w := &Writer{client: c, keys: map[string]*keypair.Full{}}
+	for _, key := range keys {
+		w.keys[key.Address()] = key
+	}
+	return w
+}
+
+// Freeze opens an emergency case on one officer's word.
+func (w *Writer) Freeze(ctx context.Context, officer, holder string, reason contract.Fingerprint) (uint64, error) {
+	args, err := addresses(officer, holder)
+	if err != nil {
+		return 0, err
+	}
+	v, err := w.invoke(ctx, officer, nil, "freeze", args[0], args[1], bytesVal(reason[:]))
+	if err != nil {
+		return 0, err
+	}
+	return caseNumber("freeze", v)
+}
+
+// FreezeWithOrder opens a case that does not run out. Both officers sign.
+func (w *Writer) FreezeWithOrder(ctx context.Context, officer, second, holder string,
+	reason, order contract.Fingerprint, court bool) (uint64, error) {
+	if officer == second {
+		return 0, contract.ErrSecondOfficerNeeded
+	}
+	args, err := addresses(officer, second, holder)
+	if err != nil {
+		return 0, err
+	}
+	v, err := w.invoke(ctx, officer, []string{second}, "freeze_with_order",
+		args[0], args[1], args[2], bytesVal(reason[:]), bytesVal(order[:]), boolVal(court))
+	if err != nil {
+		return 0, err
+	}
+	return caseNumber("freeze_with_order", v)
+}
+
+func (w *Writer) key(address string) (*keypair.Full, error) {
+	key, ok := w.keys[address]
+	if !ok {
+		return nil, fmt.Errorf("no key was given for %s", address)
+	}
+	return key, nil
+}
+
+// invoke calls the rules contract. The sender pays and signs the transaction; each of approvers
+// signs an approval of this one call.
+func (w *Writer) invoke(ctx context.Context, sender string, approvers []string, function string, args ...xdr.ScVal) (xdr.ScVal, error) {
+	var none xdr.ScVal
+	c := w.client
+	senderKey, err := w.key(sender)
+	if err != nil {
+		return none, err
+	}
+	signers := map[string]*keypair.Full{}
+	for _, approver := range approvers {
+		if signers[approver], err = w.key(approver); err != nil {
+			return none, err
+		}
+	}
+	rules, err := addressVal(c.rules)
+	if err != nil {
+		return none, err
+	}
+	call := xdr.InvokeContractArgs{ContractAddress: *rules.Address, FunctionName: xdr.ScSymbol(function), Args: args}
+	op := &txnbuild.InvokeHostFunction{HostFunction: xdr.HostFunction{
+		Type:           xdr.HostFunctionTypeHostFunctionTypeInvokeContract,
+		InvokeContract: &call,
+	}}
+
+	_, sequence, err := c.account(ctx, sender)
+	if err != nil {
+		return none, err
+	}
+	// The first simulation says who has to approve. The second runs with the signed approvals, so
+	// it checks them and measures what the call will really cost.
+	first, err := c.simulateOp(ctx, sender, sequence, function, op)
+	if err != nil {
+		return none, err
+	}
+	if op.Auth, err = approvalsOf(first); err != nil {
+		return none, err
+	}
+	latest, err := c.rpc.GetLatestLedger(ctx)
+	if err != nil {
+		return none, fmt.Errorf("asking the RPC server for the latest ledger: %w", err)
+	}
+	if err := signApprovals(op.Auth, call, signers, latest.Sequence+approvalLedgers); err != nil {
+		return none, err
+	}
+	second, err := c.simulateOp(ctx, sender, sequence, function, op)
+	if err != nil {
+		return none, err
+	}
+	if second.MinResourceFee > maxResourceFee {
+		return none, fmt.Errorf("%w: the RPC server quoted a fee of %d stroops, more than the limit of %d",
+			ErrRefusedToSign, second.MinResourceFee, maxResourceFee)
+	}
+	var data xdr.SorobanTransactionData
+	if err := xdr.SafeUnmarshalBase64(second.TransactionDataXDR, &data); err != nil {
+		return none, fmt.Errorf("%s: reading the simulation: %w", function, err)
+	}
+	// A little more than quoted, because the ledger may move on before this is included.
+	data.ResourceFee = xdr.Int64(min(second.MinResourceFee*6/5, maxResourceFee))
+	op.Ext = xdr.TransactionExt{V: 1, SorobanData: &data}
+
+	result, err := c.send(ctx, sequence, senderKey, op)
+	if err != nil {
+		return none, err
+	}
+	return returnValue(result)
+}
+
+func (c *Client) simulateOp(ctx context.Context, source string, sequence int64, function string,
+	op *txnbuild.InvokeHostFunction) (protocol.SimulateTransactionResponse, error) {
+	var none protocol.SimulateTransactionResponse
+	tx, err := txnbuild.NewTransaction(txnbuild.TransactionParams{
+		SourceAccount:        &txnbuild.SimpleAccount{AccountID: source, Sequence: sequence},
+		IncrementSequenceNum: true,
+		Operations:           []txnbuild.Operation{op},
+		BaseFee:              baseFee,
+		Preconditions:        txnbuild.Preconditions{TimeBounds: txnbuild.NewInfiniteTimeout()},
+	})
+	if err != nil {
+		return none, err
+	}
+	envelope, err := tx.Base64()
+	if err != nil {
+		return none, err
+	}
+	resp, err := c.rpc.SimulateTransaction(ctx, protocol.SimulateTransactionRequest{Transaction: envelope})
+	if err != nil {
+		return none, fmt.Errorf("%s: asking the RPC server: %w", function, err)
+	}
+	if resp.Error != "" {
+		return none, c.refusal(c.rules, function, resp.Error)
+	}
+	return resp, nil
+}
+
+func approvalsOf(resp protocol.SimulateTransactionResponse) ([]xdr.SorobanAuthorizationEntry, error) {
+	if len(resp.Results) != 1 || resp.Results[0].AuthXDR == nil {
+		return nil, errors.New("the RPC server did not say who has to approve")
+	}
+	approvals := make([]xdr.SorobanAuthorizationEntry, len(*resp.Results[0].AuthXDR))
+	for i, encoded := range *resp.Results[0].AuthXDR {
+		if err := xdr.SafeUnmarshalBase64(encoded, &approvals[i]); err != nil {
+			return nil, fmt.Errorf("reading the approvals: %w", err)
+		}
+	}
+	return approvals, nil
+}
+
+// returnValue is what the contract returned, taken from the finished transaction and not from the
+// simulation: another case may have been opened in between.
+func returnValue(result protocol.GetTransactionResponse) (xdr.ScVal, error) {
+	var none xdr.ScVal
+	var meta xdr.TransactionMeta
+	if err := xdr.SafeUnmarshalBase64(result.ResultMetaXDR, &meta); err != nil {
+		return none, fmt.Errorf("the call went through, but its result could not be read: %w", err)
+	}
+	if meta.V3 != nil && meta.V3.SorobanMeta != nil {
+		return meta.V3.SorobanMeta.ReturnValue, nil
+	}
+	if meta.V4 != nil && meta.V4.SorobanMeta != nil && meta.V4.SorobanMeta.ReturnValue != nil {
+		return *meta.V4.SorobanMeta.ReturnValue, nil
+	}
+	return none, errors.New("the call went through, but its result carries no return value")
+}
+
+func caseNumber(function string, v xdr.ScVal) (uint64, error) {
+	n, ok := v.GetU64()
+	if !ok {
+		return 0, fmt.Errorf("%s went through, but returned %s instead of a case number", function, v.Type)
+	}
+	return uint64(n), nil
+}
+
+func addresses(in ...string) ([]xdr.ScVal, error) {
+	out := make([]xdr.ScVal, len(in))
+	for i, address := range in {
+		v, err := addressVal(address)
+		if err != nil {
+			return nil, fmt.Errorf("%q: %w", address, err)
+		}
+		out[i] = v
+	}
+	return out, nil
+}

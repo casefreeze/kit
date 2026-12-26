@@ -1,0 +1,251 @@
+package chain
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/casefreeze/kit/contract"
+	"github.com/casefreeze/kit/internal/fakerpc"
+	"github.com/stellar/go-stellar-sdk/keypair"
+	"github.com/stellar/go-stellar-sdk/xdr"
+)
+
+var (
+	reason = contract.Fingerprint{1}
+	order  = contract.Fingerprint{2}
+)
+
+// writing returns two officers, a client, and a server on which they exist.
+func writing(t *testing.T) (one, two *keypair.Full, client *Client, server *fakerpc.Server) {
+	client, server = reads(t, map[string]xdr.ScVal{
+		"freeze":            fakerpc.U64(1),
+		"freeze_with_order": fakerpc.U64(1),
+		"config":            fakerpc.Struct(fakerpc.Config()),
+		"name":              fakerpc.Text("FAIR:" + fakerpc.Issuer),
+	})
+	one, two = keypair.MustRandom(), keypair.MustRandom()
+	server.Accounts[one.Address()] = true
+	return one, two, client, server
+}
+
+func TestFreezeSendsWhatItWasAsked(t *testing.T) {
+	one, _, client, server := writing(t)
+	// Another case was opened between the simulation and the transaction.
+	server.Result = fakerpc.U64(5)
+	id, err := client.Writer(one).Freeze(ctx, one.Address(), fakerpc.Holder, reason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != 5 {
+		t.Errorf("case %d, want the one the finished transaction returned", id)
+	}
+	if len(server.Sent) != 1 {
+		t.Fatalf("%d transactions sent", len(server.Sent))
+	}
+	call := server.Sent[0].Operations()[0].Body.MustInvokeHostFunctionOp().HostFunction.MustInvokeContract()
+	holder, err := addressString(call.Args[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call.FunctionName != "freeze" || holder != fakerpc.Holder || byte(call.Args[2].MustBytes()[0]) != 1 {
+		t.Errorf("sent %s for %s", call.FunctionName, holder)
+	}
+}
+
+// The server checks the second officer's signature the way the network does, for both kinds.
+func TestFreezeWithOrderIsSignedByBothOfficers(t *testing.T) {
+	for _, newer := range []bool{false, true} {
+		one, two, client, server := writing(t)
+		server.Approvals = func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry {
+			second := fakerpc.ByAddress(call, *call.Args[1].Address)
+			if newer {
+				second.Credentials = xdr.SorobanCredentials{
+					Type:      xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2,
+					AddressV2: second.Credentials.Address,
+				}
+			}
+			return []xdr.SorobanAuthorizationEntry{fakerpc.BySender(call), second}
+		}
+		if _, err := client.Writer(one, two).FreezeWithOrder(ctx, one.Address(), two.Address(), fakerpc.Holder, reason, order, true); err != nil {
+			t.Fatalf("newer %v: %v", newer, err)
+		}
+		if len(server.Sent) != 1 {
+			t.Fatalf("newer %v: %d transactions sent", newer, len(server.Sent))
+		}
+	}
+}
+
+func TestItRefusesToSignAnythingElse(t *testing.T) {
+	one, two, stranger := keypair.MustRandom(), keypair.MustRandom(), keypair.MustRandom()
+	address := func(key *keypair.Full) xdr.ScAddress { return *fakerpc.Address(key.Address()).Address }
+	type approvals = []xdr.SorobanAuthorizationEntry
+
+	for _, tt := range []struct {
+		name string
+		ask  func(call xdr.InvokeContractArgs) approvals
+	}{
+		{"a different call", func(call xdr.InvokeContractArgs) approvals {
+			other := call
+			other.FunctionName = "hand_back"
+			return approvals{fakerpc.BySender(call), fakerpc.ByAddress(other, address(two))}
+		}},
+		{"something underneath the call", func(call xdr.InvokeContractArgs) approvals {
+			entry := fakerpc.ByAddress(call, address(two))
+			entry.RootInvocation.SubInvocations = []xdr.SorobanAuthorizedInvocation{entry.RootInvocation}
+			return approvals{fakerpc.BySender(call), entry}
+		}},
+		{"a signer we have no key for", func(call xdr.InvokeContractArgs) approvals {
+			return approvals{fakerpc.ByAddress(call, address(two)), fakerpc.ByAddress(call, address(stranger))}
+		}},
+		{"the same signer twice", func(call xdr.InvokeContractArgs) approvals {
+			return approvals{fakerpc.ByAddress(call, address(two)), fakerpc.ByAddress(call, address(two))}
+		}},
+		{"no approval from the second officer", func(call xdr.InvokeContractArgs) approvals {
+			return approvals{fakerpc.BySender(call)}
+		}},
+		{"an unknown kind of approval", func(call xdr.InvokeContractArgs) approvals {
+			entry := fakerpc.ByAddress(call, address(two))
+			entry.Credentials = xdr.SorobanCredentials{
+				Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates,
+				AddressWithDelegates: &xdr.SorobanAddressCredentialsWithDelegates{
+					AddressCredentials: *entry.Credentials.Address,
+				},
+			}
+			return approvals{fakerpc.BySender(call), entry}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, client, server := writing(t)
+			server.Accounts[one.Address()] = true
+			server.Approvals = tt.ask
+			_, err := client.Writer(one, two).FreezeWithOrder(ctx, one.Address(), two.Address(), fakerpc.Holder, reason, order, false)
+			if !errors.Is(err, ErrRefusedToSign) {
+				t.Errorf("got %v, want a refusal to sign", err)
+			}
+			if len(server.Sent) != 0 {
+				t.Error("something was sent")
+			}
+		})
+	}
+}
+
+func TestNothingIsSentWhenItShouldNotBe(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		change func(one *keypair.Full, server *fakerpc.Server)
+		want   string
+	}{
+		{"a fee over the limit", func(_ *keypair.Full, s *fakerpc.Server) { s.Fee = maxResourceFee + 1 }, "more than the limit"},
+		{"an account that does not exist", func(one *keypair.Full, s *fakerpc.Server) { delete(s.Accounts, one.Address()) }, "is it funded?"},
+		{"a refusal by the contract", func(_ *keypair.Full, s *fakerpc.Server) {
+			s.Call = func(_, _ string, _ []xdr.ScVal) (xdr.ScVal, string) {
+				return xdr.ScVal{}, "HostError: Error(Contract, #2)"
+			}
+		}, "not an officer"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			one, _, client, server := writing(t)
+			tt.change(one, server)
+			_, err := client.Writer(one).Freeze(ctx, one.Address(), fakerpc.Holder, reason)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("got %v, want %q", err, tt.want)
+			}
+			if len(server.Sent) != 0 {
+				t.Error("something was sent")
+			}
+		})
+	}
+}
+
+func TestAKeyIsNeededForEverySigner(t *testing.T) {
+	one, two, client, server := writing(t)
+	if _, err := client.Writer().Freeze(ctx, one.Address(), fakerpc.Holder, reason); err == nil {
+		t.Error("froze without the officer's key")
+	}
+	_, err := client.Writer(one).FreezeWithOrder(ctx, one.Address(), two.Address(), fakerpc.Holder, reason, order, false)
+	if err == nil || !strings.Contains(err.Error(), "no key") {
+		t.Errorf("got %v", err)
+	}
+	_, err = client.Writer(one).FreezeWithOrder(ctx, one.Address(), one.Address(), fakerpc.Holder, reason, order, false)
+	if !errors.Is(err, contract.ErrSecondOfficerNeeded) {
+		t.Errorf("one officer twice: got %v", err)
+	}
+	if len(server.Sent) != 0 {
+		t.Error("something was sent")
+	}
+}
+
+func TestASentTransactionIsReportedTruthfully(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		send, final string
+		unconfirmed bool
+		want        string
+	}{
+		{"not taken", "TRY_AGAIN_LATER", "SUCCESS", false, "nothing was changed"},
+		{"failed on chain", "PENDING", "FAILED", false, "nothing was changed"},
+		{"lost track", "PENDING", "", true, "check with watch"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			one, _, client, server := writing(t)
+			server.SendStatus, server.FinalStatus = tt.send, tt.final
+			_, err := client.Writer(one).Freeze(ctx, one.Address(), fakerpc.Holder, reason)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, ErrUnconfirmed) != tt.unconfirmed {
+				t.Errorf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestFullRevokeClearsBothFlags(t *testing.T) {
+	issuer := keypair.MustRandom()
+	_, _, client, server := writing(t)
+	server.Call = func(_, function string, _ []xdr.ScVal) (xdr.ScVal, string) {
+		if function == "name" {
+			return fakerpc.Text("FAIR:" + issuer.Address()), ""
+		}
+		return fakerpc.Struct(fakerpc.Config()), ""
+	}
+	server.Accounts[issuer.Address()] = true
+
+	// The stranger's account exists, so only the issuer check can stop this.
+	stranger := keypair.MustRandom()
+	server.Accounts[stranger.Address()] = true
+	if err := client.FullRevoke(ctx, stranger, fakerpc.Holder); err == nil || len(server.Sent) != 0 {
+		t.Errorf("a key that is not the issuer's: %v, %d sent", err, len(server.Sent))
+	}
+	if err := client.FullRevoke(ctx, issuer, fakerpc.Holder); err != nil {
+		t.Fatal(err)
+	}
+	op := server.Sent[0].Operations()[0].Body.MustSetTrustLineFlagsOp()
+	if op.Trustor.Address() != fakerpc.Holder || op.ClearFlags != 3 || op.SetFlags != 0 {
+		t.Errorf("trustor %s, clear %d, set %d", op.Trustor.Address(), op.ClearFlags, op.SetFlags)
+	}
+}
+
+func TestEveryContractErrorHasItsOwnWords(t *testing.T) {
+	seen := map[string]bool{}
+	for code := contract.ErrBadSetup; code <= contract.ErrCasesOpen; code++ {
+		text := code.Error()
+		if strings.Contains(text, "unknown reason") || seen[strings.Split(text, " (")[0]] {
+			t.Errorf("error %d: %s", code, text)
+		}
+		seen[strings.Split(text, " (")[0]] = true
+	}
+	if !strings.Contains(contract.Error(99).Error(), "older than the contract") {
+		t.Error("an unknown code should say so")
+	}
+}
+
+// The asset contract numbers its errors too, and its number 13 is not ours.
+func TestTheTokensErrorsAreNotReadAsTheContracts(t *testing.T) {
+	client, _ := reads(t, nil)
+	message := "HostError: Error(Contract, #13)"
+	if err := client.refusal(fakerpc.Rules, "freeze", message); !errors.Is(err, contract.ErrTooSoon) {
+		t.Errorf("from the rules contract: %v", err)
+	}
+	if err := client.refusal(fakerpc.Token, "authorized", message); errors.Is(err, contract.ErrTooSoon) {
+		t.Errorf("from the token: %v", err)
+	}
+}

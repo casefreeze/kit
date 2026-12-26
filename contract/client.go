@@ -12,11 +12,16 @@ type Reader interface {
 	Bypassed(ctx context.Context, holder string) (bool, error)
 }
 
-// Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
-// by whoever builds the client, so this package never holds a key. Not implemented yet.
-type Writer interface {
+// Freezer opens cases. It returns the new case's number.
+type Freezer interface {
 	Freeze(ctx context.Context, officer, holder string, reason Fingerprint) (uint64, error)
 	FreezeWithOrder(ctx context.Context, officer, second, holder string, reason, order Fingerprint, court bool) (uint64, error)
+}
+
+// Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
+// by whoever builds the client, so this package never holds a key. Only Freezer is implemented.
+type Writer interface {
+	Freezer
 	Confirm(ctx context.Context, officer string, id uint64, order Fingerprint, court bool) error
 	ReleaseExpired(ctx context.Context, id uint64) error
 	Withdraw(ctx context.Context, officer string, id uint64) error

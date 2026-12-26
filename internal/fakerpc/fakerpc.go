@@ -1,5 +1,5 @@
-// Package fakerpc is a stand-in Stellar RPC server for tests. It answers the three methods the kit
-// reads with, in the same encoding the real server uses.
+// Package fakerpc is a stand-in Stellar RPC server for tests. It answers the methods the kit uses,
+// in the same encoding the real server uses, and checks signatures as the network would.
 package fakerpc
 
 import (
@@ -23,11 +23,33 @@ type Server struct {
 	Call func(contract, function string, args []xdr.ScVal) (result xdr.ScVal, fail string)
 	// Lines holds the trustline flags of each account that has a trustline.
 	Lines map[string]uint32
+
+	// The rest is only used when something is sent.
+
+	// Accounts holds the accounts that exist.
+	Accounts map[string]bool
+	// Approvals says who has to approve a call. When nil, the sender does, and the second officer
+	// too for freeze_with_order.
+	Approvals func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry
+	// Fee is the resource fee every simulation quotes.
+	Fee int64
+	// SendStatus answers sendTransaction, and FinalStatus getTransaction. Empty FinalStatus makes
+	// getTransaction fail.
+	SendStatus, FinalStatus string
+	// Result is what a sent contract call returns.
+	Result xdr.ScVal
+	// Sent holds every transaction received.
+	Sent []xdr.TransactionEnvelope
+	// OnSend applies the effect of a transaction.
+	OnSend func(op xdr.Operation)
 }
 
 // New starts a server that stops when the test ends.
 func New(t *testing.T) *Server {
-	s := &Server{Time: 500, Lines: map[string]uint32{}}
+	s := &Server{
+		Time: 500, Lines: map[string]uint32{}, Accounts: map[string]bool{},
+		Fee: 1000, SendStatus: "PENDING", FinalStatus: "SUCCESS", Result: U64(1),
+	}
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			ID     json.RawMessage `json:"id"`
@@ -48,6 +70,10 @@ func New(t *testing.T) *Server {
 			result = map[string]any{"sequence": 1, "closeTime": strconv.FormatInt(s.Time, 10)}
 		case "simulateTransaction":
 			result, err = s.simulate(request.Params.Transaction)
+		case "sendTransaction":
+			result, err = s.send(request.Params.Transaction)
+		case "getTransaction":
+			result, err = s.final()
 		case "getLedgerEntries":
 			result, err = s.entries(request.Params.Keys)
 		default:
@@ -71,7 +97,8 @@ func (s *Server) simulate(envelope string) (any, error) {
 	if err := xdr.SafeUnmarshalBase64(envelope, &tx); err != nil {
 		return nil, err
 	}
-	call := tx.Operations()[0].Body.MustInvokeHostFunctionOp().HostFunction.MustInvokeContract()
+	op := tx.Operations()[0].Body.MustInvokeHostFunctionOp()
+	call := op.HostFunction.MustInvokeContract()
 	id := call.ContractAddress.MustContractId()
 	contract, err := strkey.Encode(strkey.VersionByteContract, id[:])
 	if err != nil {
@@ -85,7 +112,38 @@ func (s *Server) simulate(envelope string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"results": []any{map[string]any{"xdr": encoded}}}, nil
+	// Approvals are recorded only for a call that carries none yet, as on the real network.
+	approvals := []string{}
+	for _, entry := range s.approvals(op, call) {
+		encodedEntry, err := xdr.MarshalBase64(entry)
+		if err != nil {
+			return nil, err
+		}
+		approvals = append(approvals, encodedEntry)
+	}
+	data, err := xdr.MarshalBase64(xdr.SorobanTransactionData{})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"results":         []any{map[string]any{"xdr": encoded, "auth": approvals}},
+		"transactionData": data,
+		"minResourceFee":  strconv.FormatInt(s.Fee, 10),
+	}, nil
+}
+
+func (s *Server) approvals(op xdr.InvokeHostFunctionOp, call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry {
+	if len(op.Auth) > 0 {
+		return op.Auth
+	}
+	if s.Approvals != nil {
+		return s.Approvals(call)
+	}
+	approvals := []xdr.SorobanAuthorizationEntry{BySender(call)}
+	if call.FunctionName == "freeze_with_order" {
+		approvals = append(approvals, ByAddress(call, *call.Args[1].Address))
+	}
+	return approvals
 }
 
 func (s *Server) entries(keys []string) (any, error) {
@@ -94,6 +152,21 @@ func (s *Server) entries(keys []string) (any, error) {
 		var key xdr.LedgerKey
 		if err := xdr.SafeUnmarshalBase64(encoded, &key); err != nil {
 			return nil, err
+		}
+		if key.Type == xdr.LedgerEntryTypeAccount {
+			account := key.MustAccount()
+			if !s.Accounts[account.AccountId.Address()] {
+				continue
+			}
+			data, err := xdr.MarshalBase64(xdr.LedgerEntryData{
+				Type:    xdr.LedgerEntryTypeAccount,
+				Account: &xdr.AccountEntry{AccountId: account.AccountId, SeqNum: 10},
+			})
+			if err != nil {
+				return nil, err
+			}
+			found = append(found, map[string]any{"key": encoded, "xdr": data})
+			continue
 		}
 		line := key.MustTrustLine()
 		flags, ok := s.Lines[line.AccountId.Address()]
