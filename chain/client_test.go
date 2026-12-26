@@ -119,7 +119,7 @@ func TestAFailedReadIsAnError(t *testing.T) {
 	server.Call = func(_, _ string, _ []xdr.ScVal) (xdr.ScVal, string) {
 		return xdr.ScVal{}, "HostError: Error(Contract, #4)\nlong trace"
 	}
-	if _, err := client.Case(ctx, 9); !errors.Is(err, ErrNoSuchCase) {
+	if _, err := client.Case(ctx, 9); !errors.Is(err, contract.ErrNoSuchCase) {
 		t.Errorf("got %v, want ErrNoSuchCase", err)
 	}
 	if _, err := client.CaseCount(ctx); err == nil || strings.Contains(err.Error(), "long trace") {

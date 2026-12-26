@@ -1,0 +1,58 @@
+package contract
+
+import "fmt"
+
+// Error is a refusal by the rules contract. The numbers are those in types.rs.
+type Error uint32
+
+const (
+	ErrBadSetup Error = iota + 1
+	ErrNotAnOfficer
+	ErrAlreadyFrozenOutside
+	ErrNoSuchCase
+	ErrCaseClosed
+	ErrSecondOfficerNeeded
+	ErrExpired
+	ErrNotExpired
+	ErrAlreadyConfirmed
+	ErrAlreadyAppealed
+	ErrNoAppeal
+	ErrAlreadyDecided
+	ErrTooSoon
+	ErrNoOrder
+	ErrNoticeRunning
+	ErrAppealPending
+	ErrTokenRefused
+	ErrBadAmount
+	ErrCasesOpen
+)
+
+var reasons = map[Error]string{
+	ErrBadSetup:             "the contract was set up with values it does not accept",
+	ErrNotAnOfficer:         "that key is not an officer of this contract",
+	ErrAlreadyFrozenOutside: "the holder is already frozen, and not by this contract",
+	ErrNoSuchCase:           "there is no case with that number",
+	ErrCaseClosed:           "the case is already closed",
+	ErrSecondOfficerNeeded:  "this needs a second, different officer",
+	ErrExpired:              "the time to attach an order has passed",
+	ErrNotExpired:           "the emergency freeze has not run out yet",
+	ErrAlreadyConfirmed:     "the case already has an order",
+	ErrAlreadyAppealed:      "the holder has already appealed",
+	ErrNoAppeal:             "there is no appeal to decide",
+	ErrAlreadyDecided:       "the appeal has already been decided",
+	ErrTooSoon:              "one officer froze this holder too recently to do it again alone; a second officer with an order can",
+	ErrNoOrder:              "tokens can only be taken on a case that has an order",
+	ErrNoticeRunning:        "the notice period is still running",
+	ErrAppealPending:        "the holder's appeal has no answer yet",
+	ErrTokenRefused:         "the token refused to give up the amount",
+	ErrBadAmount:            "the amount must be more than zero",
+	ErrCasesOpen:            "cases are still open",
+}
+
+func (e Error) Error() string {
+	reason, ok := reasons[e]
+	if !ok {
+		reason = "unknown reason; this kit is older than the contract"
+	}
+	return fmt.Sprintf("the contract refused: %s (error %d)", reason, uint32(e))
+}

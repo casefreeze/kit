@@ -1,5 +1,5 @@
-// Package chain reads one CaseFreeze deployment through Stellar RPC. Reads are simulated and never
-// sent, so no key is needed.
+// Package chain reads and changes one CaseFreeze deployment through Stellar RPC. Reads are
+// simulated and never sent, so they need no key.
 package chain
 
 import (
@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/casefreeze/kit/contract"
@@ -26,9 +25,6 @@ const (
 	// A simulated read is never submitted, so its source account does not have to exist.
 	readSource = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
 )
-
-// ErrNoSuchCase means the contract has no case with that number.
-var ErrNoSuchCase = errors.New("there is no case with that number")
 
 // Client reads one rules contract. It is not safe for use by several goroutines.
 type Client struct {
@@ -64,10 +60,6 @@ func (c *Client) Config(ctx context.Context) (contract.Config, error) {
 func (c *Client) Case(ctx context.Context, id uint64) (contract.Case, error) {
 	v, err := c.call(ctx, c.rules, "case", u64Val(id))
 	if err != nil {
-		// Error 4 is NoSuchCase in types.rs.
-		if strings.Contains(err.Error(), "Error(Contract, #4)") {
-			return contract.Case{}, ErrNoSuchCase
-		}
 		return contract.Case{}, err
 	}
 	return decodeCase(v)
@@ -170,8 +162,7 @@ func (c *Client) call(ctx context.Context, target, function string, args ...xdr.
 		return none, fmt.Errorf("%s: asking the RPC server: %w", function, err)
 	}
 	if resp.Error != "" {
-		first, _, _ := strings.Cut(resp.Error, "\n")
-		return none, fmt.Errorf("%s: %s", function, first)
+		return none, c.refusal(target, function, resp.Error)
 	}
 	if len(resp.Results) != 1 || resp.Results[0].ReturnValueXDR == nil {
 		return none, fmt.Errorf("%s: the RPC server returned no result", function)
