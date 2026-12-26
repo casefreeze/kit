@@ -24,6 +24,7 @@ func TestCheck(t *testing.T) {
 	}{
 		{"complete freeze", ordered, trustline.Revoked, 500, nil},
 		{"second step missing", ordered, trustline.Limited, 500, []Warning{Incomplete}},
+		{"trustline deleted", ordered, trustline.Missing, 500, nil},
 		{"holder can send", ordered, trustline.Authorized, 500, []Warning{Bypassed}},
 		{"emergency still running", emergency, trustline.Revoked, 99, nil},
 		{"emergency over", emergency, trustline.Revoked, 100, []Warning{Expired}},
