@@ -78,7 +78,14 @@ func writeRequest(ctx context.Context, client *chain.Client, out io.Writer, join
 	if err != nil {
 		return err
 	}
-	// Never over an existing file: it might be an approval someone has already signed.
+	if err := writeNew(path, text); err != nil {
+		return err
+	}
+	return describe(ctx, client, out, joint)
+}
+
+// writeNew never writes over an existing file: it might be one that people have already signed.
+func writeNew(path, text string) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already exists; choose another name", path)
@@ -90,10 +97,7 @@ func writeRequest(ctx context.Context, client *chain.Client, out io.Writer, join
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
-	if err != nil {
-		return err
-	}
-	return describe(ctx, client, out, joint)
+	return err
 }
 
 func runPrepare(ctx context.Context, args []string, out, errs io.Writer) int {

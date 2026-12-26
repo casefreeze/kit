@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/casefreeze/kit/chain"
@@ -38,9 +37,7 @@ func runSetup(ctx context.Context, args []string, out, errs io.Writer) int {
 		return exitFailed
 	}
 	fail := failure(errs)
-	for _, officer := range strings.Split(*officers, ",") {
-		req.Officers = append(req.Officers, strings.TrimSpace(officer))
-	}
+	req.Officers = accounts(*officers)
 	var err error
 	if req.Wasm, err = os.ReadFile(*wasmFile); err != nil {
 		return fail(err)

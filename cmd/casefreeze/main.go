@@ -43,11 +43,20 @@ approve          --request FILE (--reason FILE --order FILE | --holder G... [--a
 submit           --request FILE [--another]
                  first officer: send it
 
+Changing the officers, which the reviewer and everyone who joins must also sign:
+prepare-officers --officer G... --second G... --officers G...,G... --out FILE
+                 first officer: write the change; needs no key
+approve-officers --request FILE --officers G...,G... [--sign]
+                 second officer, reviewer and each new officer, in turn: check, then sign
+submit-officers  --request FILE
+                 first officer: send it
+
 Keys are read from the environment:
   CASEFREEZE_OFFICER_KEY   freeze, confirm, release, clawback, submit
   CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order, release or clawback on one computer
   CASEFREEZE_REVIEWER_KEY  decide
   CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
+approve-officers --sign takes the one of the first three keys that is yours, and only one.
 
 Testnet only.
   watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
@@ -82,6 +91,9 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"clawback":         runClawback,
 		"prepare-release":  runPrepareRelease,
 		"prepare-clawback": runPrepareClawback,
+		"prepare-officers": runPrepareOfficers,
+		"approve-officers": runApproveOfficers,
+		"submit-officers":  runSubmitOfficers,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(errs, usage)
