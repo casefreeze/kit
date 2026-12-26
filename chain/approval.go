@@ -132,12 +132,18 @@ func (c *Client) ask(ctx context.Context, joint contract.JointCall) (protocol.Si
 	if err != nil {
 		return none, err
 	}
+	first, _ := joint.Officers()
+	return c.askAs(ctx, first, function, args)
+}
+
+// askAs simulates a call to the rules contract as its sender, without signing anything.
+func (c *Client) askAs(ctx context.Context, sender, function string, args []xdr.ScVal) (protocol.SimulateTransactionResponse, error) {
+	var none protocol.SimulateTransactionResponse
 	call, err := c.rulesCall(function, args...)
 	if err != nil {
 		return none, err
 	}
-	first, _ := joint.Officers()
-	return c.simulateOp(ctx, c.rules, first, 0, function, &txnbuild.InvokeHostFunction{
+	return c.simulateOp(ctx, c.rules, sender, 0, function, &txnbuild.InvokeHostFunction{
 		HostFunction: xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &call},
 	})
 }
@@ -174,63 +180,81 @@ func (c *Client) SignApproval(ctx context.Context, a Approval, second *keypair.F
 // WithApproval is a writer that uses an approval the second officer signed elsewhere.
 func (w *Writer) WithApproval(a Approval) *Writer {
 	with := *w
-	with.given = &a
+	with.given = []Approval{a}
 	return &with
 }
 
-// useGiven puts the signed approval in the place the contract asks the second officer for one.
-func (w *Writer) useGiven(a Approval) countersign {
+// useGiven puts each signed approval in the place the contract asks that person for one. Every
+// approval the contract asks for must have been given, and every one given must be asked for.
+func (w *Writer) useGiven(given ...Approval) countersign {
 	return func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeContractArgs) error {
-		if !a.Signed() {
-			return errors.New("the second officer has not signed the approval")
-		}
-		given, err := addressCredentials(&a.entry)
-		if err != nil {
-			return err
-		}
 		latest, err := w.client.latestLedger(ctx)
 		if err != nil {
 			return err
-		}
-		if uint32(given.SignatureExpirationLedger) <= latest {
-			return errors.New("the approval has run out; prepare a new one")
 		}
 		want, err := call.MarshalBinary()
 		if err != nil {
 			return err
 		}
-		root := a.entry.RootInvocation
-		if root.Function.ContractFn == nil || len(root.SubInvocations) != 0 {
-			return errors.New("the approval permits more than one call")
-		}
-		got, err := root.Function.ContractFn.MarshalBinary()
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(got, want) {
-			return errors.New("the approval is for a different call")
+		waiting := map[string]xdr.SorobanAuthorizationEntry{}
+		for _, a := range given {
+			address, err := a.from()
+			if err != nil {
+				return err
+			}
+			if !a.Signed() {
+				return fmt.Errorf("%s has not signed the approval", address)
+			}
+			credentials, err := addressCredentials(&a.entry)
+			if err != nil {
+				return err
+			}
+			if uint32(credentials.SignatureExpirationLedger) <= latest {
+				return errors.New("the approval has run out; prepare a new one")
+			}
+			root := a.entry.RootInvocation
+			if root.Function.ContractFn == nil || len(root.SubInvocations) != 0 {
+				return errors.New("the approval permits more than one call")
+			}
+			got, err := root.Function.ContractFn.MarshalBinary()
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(got, want) {
+				return errors.New("the approval is for a different call")
+			}
+			waiting[address] = a.entry
 		}
 
-		used := false
 		for i := range approvals {
 			if approvals[i].Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount {
 				continue
 			}
-			asked, err := addressCredentials(&approvals[i])
+			asked, err := (Approval{approvals[i]}).from()
 			if err != nil {
 				return err
 			}
-			if used || !asked.Address.Equals(given.Address) {
+			entry, ok := waiting[asked]
+			if !ok {
 				return errors.New("the contract asks for an approval that was not given")
 			}
-			approvals[i] = a.entry
-			used = true
+			approvals[i] = entry
+			delete(waiting, asked)
 		}
-		if !used {
+		if len(waiting) != 0 {
 			return errors.New("the contract did not ask for the approval that was given")
 		}
 		return nil
 	}
+}
+
+// from is the account an approval is asked of.
+func (a Approval) from() (string, error) {
+	credentials, err := addressCredentials(&a.entry)
+	if err != nil {
+		return "", err
+	}
+	return credentials.Address.String()
 }
 
 // jointArgs is the contract function and arguments of a call two officers make.

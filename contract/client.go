@@ -1,6 +1,9 @@
 package contract
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // Reader is what anyone can ask, without a key.
 type Reader interface {
@@ -48,6 +51,41 @@ func (r Release) Officers() (string, string) { return r.Officer, r.Second }
 // Officers names the two officers of a clawback.
 func (c Clawback) Officers() (string, string) { return c.Officer, c.Second }
 
+// Rotation replaces the list of officers. Two officers, the reviewer and everyone who joins have to
+// agree to it, which is more people than a JointCall.
+type Rotation struct {
+	Officer, Second string
+	// Officers is everyone who is an officer afterwards.
+	Officers []string
+}
+
+// Signers is everyone besides the first officer who has to sign, given the setup as it is now.
+func (r Rotation) Signers(now Config) []string {
+	return append([]string{r.Second, now.Reviewer}, r.Joining(now)...)
+}
+
+// Joining is who becomes an officer.
+func (r Rotation) Joining(now Config) []string { return without(r.Officers, now.Officers) }
+
+// Leaving is who stops being an officer.
+func (r Rotation) Leaving(now Config) []string { return without(now.Officers, r.Officers) }
+
+// without is what is in the first list and not in the second.
+func without(list, other []string) []string {
+	var out []string
+	for _, item := range list {
+		if !slices.Contains(other, item) {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// Rotator replaces the officers.
+type Rotator interface {
+	RotateOfficers(ctx context.Context, officer, second string, officers []string) error
+}
+
 // Taker takes tokens back from a holder under an ordered case.
 type Taker interface {
 	Clawback(ctx context.Context, officer, second string, id uint64, amount int64) error
@@ -76,13 +114,14 @@ type Freezer interface {
 
 // Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
 // by whoever builds the client, so this package never holds a key. Freezer, Confirmer, Releaser,
-// Taker and Decider are implemented.
+// Taker, Decider and Rotator are implemented.
 type Writer interface {
 	Freezer
 	Confirmer
 	Releaser
 	Decider
 	Taker
+	Rotator
 	ReleaseExpired(ctx context.Context, id uint64) error
 	Withdraw(ctx context.Context, officer string, id uint64) error
 	KeepAlive(ctx context.Context, id uint64) error

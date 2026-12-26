@@ -25,8 +25,8 @@ const (
 type Writer struct {
 	client *Client
 	keys   map[string]*keypair.Full
-	// given is the second officer's approval, signed elsewhere.
-	given *Approval
+	// given holds approvals that other people signed elsewhere.
+	given []Approval
 }
 
 // countersign fills in the approvals that people other than the sender have to give.
@@ -38,6 +38,7 @@ var (
 	_ contract.Releaser  = (*Writer)(nil)
 	_ contract.Taker     = (*Writer)(nil)
 	_ contract.Decider   = (*Writer)(nil)
+	_ contract.Rotator   = (*Writer)(nil)
 )
 
 // Writer returns a writer that can sign for these keys.
@@ -128,7 +129,7 @@ func (w *Writer) joint(ctx context.Context, call contract.JointCall) (protocol.G
 	first, second := call.Officers()
 	approve := w.signHere(second)
 	if w.given != nil {
-		approve = w.useGiven(*w.given)
+		approve = w.useGiven(w.given...)
 	}
 	return w.invoke(ctx, first, approve, function, args...)
 }
