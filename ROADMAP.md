@@ -15,3 +15,5 @@
 - [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
 - [x] 2.11 Change the officers: `prepare-officers`, `approve-officers`, `submit-officers`, each person on their own
       computer (26 December 2026)
+- [x] 2.12 A spare key on the reviewer's account works for `decide` and `approve-officers`, and `setup` says when
+      there is none (26 December 2026)

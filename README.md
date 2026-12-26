@@ -43,7 +43,8 @@ do them. In PowerShell, put quotes around the list of officers.
 
 Before you use `--yes`:
 
-- **The reviewer and times cannot be changed** on that contract afterwards. The officers can, see
+- **The reviewer's address and the times cannot be changed** on that contract afterwards. Give the reviewer's account
+  [a spare key](#a-spare-key-for-the-reviewer) before you need one. The officers can, see
   [Changing the officers](#changing-the-officers).
 - **Giving the token back needs two officers and the reviewer together**, and no open case. The kit has no command for
   it yet; it is the contract's `hand_back`.
@@ -281,6 +282,38 @@ two joining, and each of the four other signers using only their own key:
 | the same file again | refused by the contract |
 | `freeze` by the officer who left | refused |
 | `freeze` by an officer who joined | case opened |
+
+## A spare key for the reviewer
+
+The contract names the reviewer by account address, for good. A Stellar account can have more than one key, so the
+reviewer can lose one, or hand the job to someone else, without the address changing. **The spare has to be added while
+a working key still exists.** With the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), where `reviewer`
+is the reviewer's own identity and `G...` the spare's public key:
+
+```sh
+stellar tx new set-options --source reviewer --signer G... --signer-weight 1
+```
+
+Put the spare's secret key in `CASEFREEZE_REVIEWER_KEY` and `decide` and `approve-officers` work with it. No new flag:
+the kit reads from the chain which keys count for the reviewer's account. `setup` says when there is only one.
+
+- **A spare is as powerful as the first key.** Whoever holds it can answer appeals, and can remove the first key.
+- **Never add an officer's or the issuer's key.** The reviewer would no longer be independent. The contract compares
+  addresses and cannot see this; `setup` refuses it and the kit will not sign with an officer's key, but other tools
+  do not check, and neither does the public record.
+- To switch the first key off, set its weight to 0 (`--master-weight 0`), **only after** you have seen the spare work.
+  A mistake here can lock the account for good.
+- The kit signs with one key. An account that needs two together cannot be used with it.
+
+Run on testnet on 26 December 2026 by `scripts/testnet-reviewer.sh`:
+
+| What was done | Result |
+|---|---|
+| `setup` with a reviewer who has one key | it said so |
+| `setup`, and `decide`, with an officer's key listed on the reviewer's account | refused |
+| spare added, first key switched off, then `decide` with the first key or a stranger's | refused |
+| `decide` with the spare | appeal answered, the holder could send again |
+| change of officers, the reviewer signing with the spare | the contract listed the new officers |
 
 ## `watch`: what needs a person
 
