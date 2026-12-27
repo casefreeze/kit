@@ -14,7 +14,7 @@ import (
 const usage = `usage: casefreeze <command> [--rpc URL]
 
 setup    --asset CODE --officers G...,G... --reviewer G... --wasm FILE
-         --emergency-window 72h --cooldown 168h --notice 24h [--yes]
+         --emergency-window 72h --cooldown 168h --notice 24h --answer-time 120h [--yes]
          put a new deployment in place; without --yes, only show what would be done
 
 version  say which release this is
@@ -23,7 +23,8 @@ Every command below also takes --contract C...
 
 watch    say which open cases need a person (needs no key)
 freeze   --holder G... --reason FILE [--order FILE [--court]] [--another]
-         open a case, then fully revoke if the issuer's key is given
+         open a case, then fully revoke if the issuer's key is given; a second case on a holder
+         needs --another, and one of the two must be from a court
 revoke   --holder G...
          the second step alone, for a holder with an open case
 confirm  --case N --holder G... --reason FILE --order FILE [--court]

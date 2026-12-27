@@ -82,7 +82,7 @@ func TestBadInput(t *testing.T) {
 }
 
 func TestEveryWarningHasAMeaning(t *testing.T) {
-	if len(meaning) != 4 {
-		t.Errorf("%d warnings are explained, want all 4", len(meaning))
+	if len(meaning) != 5 {
+		t.Errorf("%d warnings are explained, want all 5", len(meaning))
 	}
 }

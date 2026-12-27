@@ -207,7 +207,7 @@ func (d *Deployer) deployment(hash [32]byte, config contract.Config) (xdr.Contra
 	pointer := &list
 	args := []xdr.ScVal{
 		token, {Type: xdr.ScValTypeScvVec, Vec: &pointer}, reviewer,
-		u64Val(config.EmergencyWindow), u64Val(config.Cooldown), u64Val(config.Notice),
+		u64Val(config.EmergencyWindow), u64Val(config.Cooldown), u64Val(config.Notice), u64Val(config.AnswerTime),
 	}
 
 	seed := append([]byte{}, hash[:]...)

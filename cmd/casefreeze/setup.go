@@ -26,13 +26,14 @@ func runSetup(ctx context.Context, args []string, out, errs io.Writer) int {
 	flags.DurationVar(&req.EmergencyWindow, "emergency-window", 0, "how long a freeze lasts without an order, such as 72h")
 	flags.DurationVar(&req.Cooldown, "cooldown", 0, "how long one officer waits to freeze the same holder again")
 	flags.DurationVar(&req.Notice, "notice", 0, "how long after an order before tokens can be taken back")
+	flags.DurationVar(&req.AnswerTime, "answer-time", 0, "how long the reviewer has to answer an appeal, such as 120h")
 	wasmFile := flags.String("wasm", "", "the built rules contract")
 	yes := flags.Bool("yes", false, "do it; without this, only show what would be done")
 	if err := flags.Parse(args); err != nil {
 		return exitFailed
 	}
 	if req.Code == "" || *officers == "" || req.Reviewer == "" || *wasmFile == "" || flags.NArg() > 0 ||
-		req.EmergencyWindow == 0 || req.Cooldown == 0 || req.Notice == 0 {
+		req.EmergencyWindow == 0 || req.Cooldown == 0 || req.Notice == 0 || req.AnswerTime == 0 {
 		fmt.Fprint(errs, usage)
 		return exitFailed
 	}
@@ -83,8 +84,8 @@ func showPlan(out io.Writer, plan setup.Plan) {
 		fmt.Fprintf(out, "officer         %s\n", officer)
 	}
 	fmt.Fprintf(out, "reviewer        %s\n", c.Reviewer)
-	fmt.Fprintf(out, "a freeze without an order lasts    %s\none officer freezes again after    %s more\ntokens can be taken back           %s after an order\n",
-		seconds(c.EmergencyWindow), seconds(c.Cooldown), seconds(c.Notice))
+	fmt.Fprintf(out, "a freeze without an order lasts    %s\none officer freezes again after    %s more\ntokens can be taken back           %s after an order\nan appeal must be answered in      %s, or anyone can release the holder\n",
+		seconds(c.EmergencyWindow), seconds(c.Cooldown), seconds(c.Notice), seconds(c.AnswerTime))
 	switch plan.ReviewerKeys {
 	case 0:
 		fmt.Fprintln(out, "\nNo single key of the reviewer's account is enough to sign for it. This kit signs with one key, so it\n"+

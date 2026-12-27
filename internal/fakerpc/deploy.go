@@ -42,7 +42,7 @@ func (w *World) call(contract, function string, args []xdr.ScVal) (xdr.ScVal, st
 		}
 		return Struct(map[string]xdr.ScVal{
 			"token": a[0], "officers": a[1], "reviewer": a[2],
-			"emergency_window": a[3], "cooldown": a[4], "notice": a[5],
+			"emergency_window": a[3], "cooldown": a[4], "notice": a[5], "answer_time": a[6],
 		}), ""
 	}
 	return Void(), ""

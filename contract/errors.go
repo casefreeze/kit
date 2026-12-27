@@ -25,6 +25,10 @@ const (
 	ErrTokenRefused
 	ErrBadAmount
 	ErrCasesOpen
+	ErrAlreadyOpen
+	ErrCleared
+	ErrAnswerTooLate
+	ErrAnswerNotLate
 )
 
 var reasons = map[Error]string{
@@ -47,6 +51,10 @@ var reasons = map[Error]string{
 	ErrTokenRefused:         "the token refused to give up the amount",
 	ErrBadAmount:            "the amount must be more than zero",
 	ErrCasesOpen:            "cases are still open",
+	ErrAlreadyOpen:          "the holder already has an open case that is not from a court",
+	ErrCleared:              "the holder's last appeal was accepted or never answered, so for now only a court order can freeze them",
+	ErrAnswerTooLate:        "the time to answer the appeal has passed; it can still be accepted, but the freeze cannot be upheld",
+	ErrAnswerNotLate:        "no appeal on this case is past its time to be answered",
 }
 
 func (e Error) Error() string {

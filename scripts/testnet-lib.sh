@@ -22,7 +22,7 @@ SAC=$(stellar contract id asset --asset "$ASSET") || die "asset contract"
 # A deploy sometimes times out on a slow connection. A second contract left behind does no harm on testnet.
 for try in 1 2 3; do
   RULES=$(stellar contract deploy --wasm "$WASM" --source "$RUN-issuer" -- --token "$SAC" --officers "[\"$ONE\",\"$TWO\"]" \
-  --reviewer "$REVIEWER" --emergency_window 600 --cooldown 600 --notice 60 2>/tmp/$RUN-rules.log) && break
+  --reviewer "$REVIEWER" --emergency_window 600 --cooldown 600 --notice 60 --answer_time 600 2>/tmp/$RUN-rules.log) && break
   [ "$try" = 3 ] && { cat /tmp/$RUN-rules.log >&2; die "rules contract"; }
   sleep 10
 done

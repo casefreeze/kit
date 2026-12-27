@@ -19,7 +19,7 @@ func deploying(t *testing.T) (*Deployer, *fakerpc.World, setup.Request) {
 	world := fakerpc.New(t).Deployment(issuer.Address(), one.Address(), two.Address(), reviewer.Address())
 	return NewDeployer(world.URL, issuer), world, setup.Request{
 		Code: "FAIR", Officers: []string{one.Address(), two.Address()}, Reviewer: reviewer.Address(),
-		EmergencyWindow: time.Hour, Cooldown: 2 * time.Hour, Notice: 3 * time.Hour,
+		EmergencyWindow: time.Hour, Cooldown: 2 * time.Hour, Notice: 3 * time.Hour, AnswerTime: 4 * time.Hour,
 		Wasm: []byte("\x00asm\x01"),
 	}
 }
@@ -45,7 +45,7 @@ func TestSetupAgainstTheStandInChain(t *testing.T) {
 	}
 	config, err := deployer.Config(ctx, plan.Rules)
 	if err != nil || !slices.Equal(config.Officers, slices.Sorted(slices.Values(req.Officers))) || config.Reviewer != req.Reviewer ||
-		config.EmergencyWindow != 3600 || config.Cooldown != 7200 || config.Notice != 10800 {
+		config.EmergencyWindow != 3600 || config.Cooldown != 7200 || config.Notice != 10800 || config.AnswerTime != 14400 {
 		t.Errorf("setup %+v, %v", config, err)
 	}
 	again, err := setup.Look(ctx, deployer, req)
@@ -57,7 +57,7 @@ func TestSetupAgainstTheStandInChain(t *testing.T) {
 func TestEachSetupHasItsOwnAddress(t *testing.T) {
 	deployer, _, req := deploying(t)
 	config := contract.Config{Token: fakerpc.Token, Officers: req.Officers, Reviewer: req.Reviewer,
-		EmergencyWindow: 1, Cooldown: 2, Notice: 3}
+		EmergencyWindow: 1, Cooldown: 2, Notice: 3, AnswerTime: 4}
 	hash := [32]byte{1}
 	first, err := deployer.RulesAddress(hash, config)
 	if err != nil {
@@ -74,6 +74,7 @@ func TestEachSetupHasItsOwnAddress(t *testing.T) {
 		"window":   func(c *contract.Config) { c.EmergencyWindow = 9 },
 		"cooldown": func(c *contract.Config) { c.Cooldown = 9 },
 		"notice":   func(c *contract.Config) { c.Notice = 9 },
+		"answer":   func(c *contract.Config) { c.AnswerTime = 9 },
 	} {
 		changed := config
 		change(&changed)
@@ -115,7 +116,7 @@ func TestTheIssuerSignsOnlyWhatWasBuilt(t *testing.T) {
 		deployer, world, req := deploying(t)
 		world.DeployApprovals = approvals
 		config := contract.Config{Token: fakerpc.Token, Officers: req.Officers, Reviewer: req.Reviewer,
-			EmergencyWindow: 1, Cooldown: 1, Notice: 1}
+			EmergencyWindow: 1, Cooldown: 1, Notice: 1, AnswerTime: 1}
 		if err := deployer.Deploy(ctx, [32]byte{1}, config); !errors.Is(err, ErrRefusedToSign) || len(world.Sent) != 0 {
 			t.Errorf("%s: %v, %d sent", name, err, len(world.Sent))
 		}

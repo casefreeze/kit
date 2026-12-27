@@ -16,6 +16,8 @@ type Config struct {
 	Cooldown uint64
 	// Notice is how many seconds after an order before tokens can be taken back.
 	Notice uint64
+	// AnswerTime is how many seconds the reviewer has to answer an appeal.
+	AnswerTime uint64
 }
 
 // Ending says how a case ended.
@@ -27,6 +29,8 @@ const (
 	Withdrawn
 	Released
 	AppealAccepted
+	// Unanswered means the reviewer did not answer the appeal in time.
+	Unanswered
 )
 
 // Case is one freeze and everything that happened to it.

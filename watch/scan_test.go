@@ -42,6 +42,10 @@ func (f *fake) Trustline(_ context.Context, holder string) (trustline.State, err
 
 func (f *fake) LedgerTime(context.Context) (uint64, error) { return 500, f.fail("time") }
 
+func (f *fake) Config(context.Context) (contract.Config, error) {
+	return contract.Config{AnswerTime: 100}, f.fail("config")
+}
+
 func (f *fake) fail(what string) error {
 	if f.failOn == what {
 		return errRead
@@ -95,7 +99,7 @@ func TestScanDoesNotRaiseABypassForACaseJustReleased(t *testing.T) {
 }
 
 func TestScanFailsWhenItCannotRead(t *testing.T) {
-	for _, what := range []string{"time", "count", "case", "trustline"} {
+	for _, what := range []string{"time", "count", "config", "case", "trustline"} {
 		t.Run(what, func(t *testing.T) {
 			source := &fake{cases: []contract.Case{ordered("holder")}, failOn: what}
 			if _, err := Scan(context.Background(), source); !errors.Is(err, errRead) {

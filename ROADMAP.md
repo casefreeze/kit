@@ -18,5 +18,6 @@
       computer (26 December 2026)
 - [x] 2.12 A spare key on the reviewer's account works for `decide` and `approve-officers`, and `setup` says when
       there is none (26 December 2026)
+- [x] 2.13 The reviewer's time to answer: `setup --answer-time`, and `watch` says when it has passed (27 December 2026)
 - [x] 2.14 Reads what was done to the token, whoever did it, from the network's event log, for the public record
       (27 December 2026)

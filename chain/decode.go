@@ -179,6 +179,7 @@ func decodeConfig(v xdr.ScVal) (contract.Config, error) {
 		EmergencyWindow: r.u64("emergency_window"),
 		Cooldown:        r.u64("cooldown"),
 		Notice:          r.u64("notice"),
+		AnswerTime:      r.u64("answer_time"),
 	}
 	if r.err != nil {
 		return contract.Config{}, r.err
@@ -204,7 +205,7 @@ func decodeCase(v xdr.ScVal) (contract.Case, error) {
 		AppealedAt: r.u64("appealed_at"),
 		ClosedAt:   r.u64("closed_at"),
 	}
-	if r.err == nil && c.Ending > contract.AppealAccepted {
+	if r.err == nil && c.Ending > contract.Unanswered {
 		r.err = fmt.Errorf("case: unknown ending %d; this kit is older than the contract", c.Ending)
 	}
 	if r.err != nil {

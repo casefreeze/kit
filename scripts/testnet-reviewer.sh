@@ -25,7 +25,7 @@ signer() { tx stellar tx new set-options --source "$RUN-reviewer" --signer "$1" 
 plan() {
   person CASEFREEZE_ISSUER_KEY issuer
   out=$("$BIN" setup --asset SPARE --officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm \
-    --emergency-window 10m --cooldown 10m --notice 1m 2>&1); got=$?
+    --emergency-window 10m --cooldown 10m --notice 1m --answer-time 10m 2>&1); got=$?
   out=${out//$'\r'/}
   [ "$got" = "$1" ] || die "setup: exit $got, want $1: $out"
   echo "$out" | grep -qF -- "$2" || die "setup lacks '$2': $out"

@@ -73,11 +73,15 @@ done
 echo "ok      case 3 holds the order, the officer and the holder"
 # The same approval cannot be used a second time.
 expect 2 "already has an open case" submit $request
-# Forced past that check, the network itself refuses the signature it has seen.
-expect 2 "approval has already been used" submit $request --another
+# Once the holder is released the contract would allow a new case, and the network itself still refuses
+# the signature it has seen.
+keys one two -
+expect 0 "can send again" release --case 3 --holder "$(addr other)"
+keys one - issuer
+expect 2 "approval has already been used" submit $request
 count 3
 
 echo "--- watch sees nothing to do"
 keys - - -
-expect 0 "open: 3, needing attention: 0" watch
+expect 0 "open: 2, needing attention: 0" watch
 echo "DONE"

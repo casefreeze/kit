@@ -19,11 +19,13 @@ const (
 	Expired Warning = "expired"
 	// AppealWaiting: the holder appealed and has no answer.
 	AppealWaiting Warning = "appeal waiting"
+	// AnswerOverdue: the reviewer's time has passed, so anyone can release the holder.
+	AnswerOverdue Warning = "answer overdue"
 )
 
-// Check looks at one case. now is the ledger time in seconds, and state is the holder's
-// trustline as it is now.
-func Check(c contract.Case, state trustline.State, now uint64) []Warning {
+// Check looks at one case. now is the ledger time in seconds, state is the holder's trustline as
+// it is now, and answerTime is how long the reviewer has to answer an appeal.
+func Check(c contract.Case, state trustline.State, now, answerTime uint64) []Warning {
 	if c.Ending != contract.Open {
 		return nil
 	}
@@ -37,7 +39,12 @@ func Check(c contract.Case, state trustline.State, now uint64) []Warning {
 	if c.Order == nil && now >= c.ExpiresAt {
 		found = append(found, Expired)
 	}
-	if c.Appeal != nil && c.Decision == nil {
+	// A court order does not wait for the reviewer, so it is never overdue.
+	switch {
+	case c.Appeal == nil || c.Decision != nil:
+	case !c.Court && now >= c.AppealedAt+answerTime:
+		found = append(found, AnswerOverdue)
+	default:
 		found = append(found, AppealWaiting)
 	}
 	return found

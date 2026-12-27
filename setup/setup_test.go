@@ -101,7 +101,7 @@ func fresh() (*stand, Request) {
 	s := &stand{issuer: address(), accounts: map[string]account.State{}, deployed: map[string]bool{}}
 	req := Request{
 		Code: "FAIR", Officers: []string{address(), address()}, Reviewer: address(),
-		EmergencyWindow: 72 * time.Hour, Cooldown: 7 * 24 * time.Hour, Notice: 24 * time.Hour,
+		EmergencyWindow: 72 * time.Hour, Cooldown: 7 * 24 * time.Hour, Notice: 24 * time.Hour, AnswerTime: 120 * time.Hour,
 		Wasm: []byte("\x00asm\x01"),
 	}
 	for _, a := range append([]string{s.issuer, req.Reviewer}, req.Officers...) {
@@ -132,10 +132,10 @@ func TestLookChangesNothing(t *testing.T) {
 		t.Errorf("to do %v, done %v", plan.Steps, s.done)
 	}
 	want := contract.Config{Token: token, Officers: slices.Sorted(slices.Values(req.Officers)), Reviewer: req.Reviewer,
-		EmergencyWindow: 259200, Cooldown: 604800, Notice: 86400}
+		EmergencyWindow: 259200, Cooldown: 604800, Notice: 86400, AnswerTime: 432000}
 	got := plan.Config
 	if got.Token != want.Token || got.EmergencyWindow != want.EmergencyWindow || got.Cooldown != want.Cooldown ||
-		got.Notice != want.Notice || !slices.Equal(got.Officers, want.Officers) || got.Reviewer != want.Reviewer {
+		got.Notice != want.Notice || got.AnswerTime != want.AnswerTime || !slices.Equal(got.Officers, want.Officers) || got.Reviewer != want.Reviewer {
 		t.Errorf("setup %+v", got)
 	}
 }
@@ -202,6 +202,7 @@ func TestTheTokenIsNotHandedToAContractThatReadsWrong(t *testing.T) {
 		"window":   func(c *contract.Config) { c.EmergencyWindow++ },
 		"cooldown": func(c *contract.Config) { c.Cooldown++ },
 		"notice":   func(c *contract.Config) { c.Notice++ },
+		"answer":   func(c *contract.Config) { c.AnswerTime++ },
 	} {
 		s, req := fresh()
 		s.spoil = spoil
@@ -235,6 +236,7 @@ func TestMistakesAreRefused(t *testing.T) {
 		{"a bad reviewer address", func(_ *stand, r *Request) { r.Reviewer = "" }, "not an account address"},
 		{"a reviewer who is an officer", func(_ *stand, r *Request) { r.Reviewer = r.Officers[0] }, "also be an officer"},
 		{"no time limit", func(_ *stand, r *Request) { r.Notice = 0 }, "notice"},
+		{"no answer time", func(_ *stand, r *Request) { r.AnswerTime = 0 }, "answer time"},
 		{"part of a second", func(_ *stand, r *Request) { r.Cooldown = 1500 * time.Millisecond }, "cooldown"},
 		{"a negative time", func(_ *stand, r *Request) { r.EmergencyWindow = -time.Hour }, "emergency window"},
 		{"not a contract file", func(_ *stand, r *Request) { r.Wasm = []byte("hello") }, "not a built contract"},

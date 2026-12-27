@@ -113,6 +113,7 @@ func Config() map[string]xdr.ScVal {
 		"emergency_window": U64(90),
 		"cooldown":         U64(180),
 		"notice":           U64(60),
+		"answer_time":      U64(90),
 	}
 }
 

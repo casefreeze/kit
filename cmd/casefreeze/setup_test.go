@@ -21,7 +21,7 @@ func settingUp(t *testing.T) (*fakerpc.World, []string, *keypair.Full) {
 	keys(t, nil, nil, issuer)
 	return world, []string{"setup", "--rpc", world.URL, "--asset", "FAIR", "--officers", one.Address() + "," + two.Address(),
 		"--reviewer", reviewer.Address(), "--wasm", wasm,
-		"--emergency-window", "72h", "--cooldown", "168h", "--notice", "24h"}, issuer
+		"--emergency-window", "72h", "--cooldown", "168h", "--notice", "24h", "--answer-time", "120h"}, issuer
 }
 
 func TestSetupShowsThenDoes(t *testing.T) {

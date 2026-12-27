@@ -11,6 +11,7 @@ import (
 
 // Source is what a scan has to read. chain.Client is one.
 type Source interface {
+	Config(ctx context.Context) (contract.Config, error)
 	CaseCount(ctx context.Context) (uint64, error)
 	Case(ctx context.Context, id uint64) (contract.Case, error)
 	Trustline(ctx context.Context, holder string) (trustline.State, error)
@@ -43,8 +44,12 @@ func Scan(ctx context.Context, source Source) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	config, err := source.Config(ctx)
+	if err != nil {
+		return Report{}, err
+	}
 	for id := uint64(1); id <= report.Cases; id++ {
-		c, warnings, err := look(ctx, source, id, now)
+		c, warnings, err := look(ctx, source, id, now, config.AnswerTime)
 		if err != nil {
 			return Report{}, fmt.Errorf("case %d: %w", id, err)
 		}
@@ -59,7 +64,7 @@ func Scan(ctx context.Context, source Source) (Report, error) {
 	return report, nil
 }
 
-func look(ctx context.Context, source Source, id, now uint64) (contract.Case, []Warning, error) {
+func look(ctx context.Context, source Source, id, now, answerTime uint64) (contract.Case, []Warning, error) {
 	c, err := source.Case(ctx, id)
 	if err != nil || c.Ending != contract.Open {
 		return c, nil, err
@@ -68,14 +73,14 @@ func look(ctx context.Context, source Source, id, now uint64) (contract.Case, []
 	if err != nil {
 		return c, nil, err
 	}
-	warnings := Check(c, state, now)
+	warnings := Check(c, state, now, answerTime)
 	// The case and the trustline are read one after the other. A release in between looks like a
 	// bypass, so read the case again before raising that alarm.
 	if slices.Contains(warnings, Bypassed) {
 		if c, err = source.Case(ctx, id); err != nil || c.Ending != contract.Open {
 			return c, nil, err
 		}
-		warnings = Check(c, state, now)
+		warnings = Check(c, state, now, answerTime)
 	}
 	return c, warnings, nil
 }

@@ -29,7 +29,8 @@ type Request struct {
 	Reason                  contract.Fingerprint
 	Order                   *contract.Fingerprint
 	Court                   bool
-	// Another allows a further case on a holder who already has an open one.
+	// Another allows a further case on a holder who already has an open one. The contract takes it
+	// only if one of the two is from a court.
 	Another bool
 }
 
@@ -48,8 +49,9 @@ func (r Result) Complete() bool {
 
 var (
 	ErrNoTrustline = errors.New("the holder has no trustline for this token, so there is nothing to freeze")
-	ErrAlreadyOpen = errors.New("the holder already has an open case; to open a second one, say so")
-	ErrNoOpenCase  = errors.New("the holder has no open case; revoking now would freeze them outside the rules")
+	ErrAlreadyOpen = errors.New("the holder already has an open case; a second is possible only if one of the two is from a court, " +
+		"and you have to say you mean it")
+	ErrNoOpenCase = errors.New("the holder has no open case; revoking now would freeze them outside the rules")
 )
 
 // Run opens a case and, when revoker is given, sends the second step. A non-zero Result.Case with an

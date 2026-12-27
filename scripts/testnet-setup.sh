@@ -18,7 +18,7 @@ echo "why they were frozen" >reason.txt
 export CASEFREEZE_ISSUER_KEY=$(secret issuer)
 
 settings=(--officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm
-  --emergency-window 10m --cooldown 10m --notice 1m)
+  --emergency-window 10m --cooldown 10m --notice 1m --answer-time 10m)
 # run <exit code> <text it must say> <casefreeze arguments...>
 run() {
   local code=$1 want=$2; shift 2
@@ -68,7 +68,7 @@ config=$(view "$RULES" config)
 for part in "$SAC" "$ONE" "$TWO" "$REVIEWER"; do
   echo "$config" | grep -qF "$part" || die "the setup lacks $part: $config"
 done
-for part in '"emergency_window":"?600"?' '"cooldown":"?600"?' '"notice":"?60"?'; do
+for part in '"emergency_window":"?600"?' '"cooldown":"?600"?' '"notice":"?60"?' '"answer_time":"?600"?'; do
   echo "$config" | grep -qE "$part" || die "the setup lacks $part: $config"
 done
 echo "ok      the contract says what was asked for"

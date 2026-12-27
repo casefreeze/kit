@@ -44,8 +44,8 @@ type Request struct {
 	Code     string
 	Officers []string
 	Reviewer string
-	// EmergencyWindow, Cooldown and Notice are as in contract.Config, in whole seconds.
-	EmergencyWindow, Cooldown, Notice time.Duration
+	// EmergencyWindow, Cooldown, Notice and AnswerTime are as in contract.Config, in whole seconds.
+	EmergencyWindow, Cooldown, Notice, AnswerTime time.Duration
 	// Wasm is the built rules contract.
 	Wasm []byte
 }
@@ -106,6 +106,7 @@ func check(req Request) error {
 	}
 	for name, d := range map[string]time.Duration{
 		"emergency window": req.EmergencyWindow, "cooldown": req.Cooldown, "notice": req.Notice,
+		"answer time": req.AnswerTime,
 	} {
 		if d < time.Second || d%time.Second != 0 {
 			return fmt.Errorf("the %s has to be at least one second, in whole seconds", name)
@@ -175,6 +176,7 @@ func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 		EmergencyWindow: uint64(req.EmergencyWindow / time.Second),
 		Cooldown:        uint64(req.Cooldown / time.Second),
 		Notice:          uint64(req.Notice / time.Second),
+		AnswerTime:      uint64(req.AnswerTime / time.Second),
 	}
 	if plan.Rules, err = chain.RulesAddress(plan.hash, plan.Config); err != nil {
 		return none, err
@@ -273,7 +275,7 @@ func matches(ctx context.Context, chain Chain, plan Plan) error {
 	}
 	want := plan.Config
 	if got.Token != want.Token || got.Reviewer != want.Reviewer || !slices.Equal(got.Officers, want.Officers) ||
-		got.EmergencyWindow != want.EmergencyWindow || got.Cooldown != want.Cooldown || got.Notice != want.Notice {
+		got.EmergencyWindow != want.EmergencyWindow || got.Cooldown != want.Cooldown || got.Notice != want.Notice || got.AnswerTime != want.AnswerTime {
 		return errors.New("the rules contract is not set up as planned; the token was not handed to it")
 	}
 	return nil

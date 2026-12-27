@@ -12,8 +12,9 @@ func TestCheck(t *testing.T) {
 	doc := &contract.Fingerprint{1}
 	ordered := contract.Case{Order: doc}
 	emergency := contract.Case{ExpiresAt: 100}
-	appealed := contract.Case{Order: doc, Appeal: doc}
 	answered := contract.Case{Order: doc, Appeal: doc, Decision: doc}
+	waiting := contract.Case{Order: doc, Appeal: doc, AppealedAt: 450}
+	court := contract.Case{Order: doc, Court: true, Appeal: doc}
 
 	for _, tt := range []struct {
 		name  string
@@ -28,14 +29,16 @@ func TestCheck(t *testing.T) {
 		{"holder can send", ordered, trustline.Authorized, 500, []Warning{Bypassed}},
 		{"emergency still running", emergency, trustline.Revoked, 99, nil},
 		{"emergency over", emergency, trustline.Revoked, 100, []Warning{Expired}},
-		{"appeal unanswered", appealed, trustline.Revoked, 500, []Warning{AppealWaiting}},
+		{"appeal unanswered", waiting, trustline.Revoked, 549, []Warning{AppealWaiting}},
+		{"answer overdue", waiting, trustline.Revoked, 550, []Warning{AnswerOverdue}},
+		{"a court order is never overdue", court, trustline.Revoked, 500, []Warning{AppealWaiting}},
 		{"appeal answered", answered, trustline.Revoked, 500, nil},
 		{"several at once", contract.Case{ExpiresAt: 100, Appeal: doc}, trustline.Limited, 200,
-			[]Warning{Incomplete, Expired, AppealWaiting}},
+			[]Warning{Incomplete, Expired, AnswerOverdue}},
 		{"closed case", contract.Case{Ending: contract.Released, Appeal: doc}, trustline.Authorized, 500, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Check(tt.c, tt.state, tt.now); !slices.Equal(got, tt.want) {
+			if got := Check(tt.c, tt.state, tt.now, 100); !slices.Equal(got, tt.want) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})

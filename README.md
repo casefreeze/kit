@@ -30,6 +30,9 @@ With Go 1.26 or newer, this does the same:
 go install github.com/casefreeze/kit/cmd/casefreeze@v0.1.0
 ```
 
+**v0.1.0 was made for the contract as it was before 27 December 2026. Its `setup` does not work with the current one.**
+Until the next release, build the newest code with `go install github.com/casefreeze/kit/cmd/casefreeze@main`.
+
 ## `setup`: one command for the issuer
 
 Putting a token under CaseFreeze takes five transactions from the issuer. `setup` works out which of them are still
@@ -48,7 +51,7 @@ issuer's key in `CASEFREEZE_ISSUER_KEY`, and look first:
 
 ```sh
 casefreeze setup --asset FAIR --officers G...,G... --reviewer G... \
-    --wasm casefreeze.wasm --emergency-window 72h --cooldown 168h --notice 24h
+    --wasm casefreeze.wasm --emergency-window 72h --cooldown 168h --notice 24h --answer-time 336h
 ```
 
 Nothing is sent. It prints the addresses, the times in full and the steps left. Run the same command with `--yes` to
@@ -59,6 +62,7 @@ do them. In PowerShell, put quotes around the list of officers.
 | `--emergency-window` | how long a freeze lasts when no order arrives |
 | `--cooldown` | how much longer one officer waits to freeze the same holder again |
 | `--notice` | how long after an order before tokens can be taken back |
+| `--answer-time` | how long the reviewer has to answer an appeal before anyone can release the holder |
 
 Before you use `--yes`:
 
@@ -124,13 +128,13 @@ Run on testnet on 26 December 2026, with holders who had a sell offer standing b
 | `freeze` with an order, both officers and the issuer key | complete; the case holds the two fingerprints |
 | `prepare`, `approve --sign`, `submit`, each step with only that person's keys | complete; the offer was gone |
 | `approve` with a different order document | nothing signed |
-| `submit` of an already used request, forced with `--another` | refused by the network |
+| `submit` of an already used request, after the holder was released | refused by the network |
 
 What it will not do:
 
 - Send anything if the holder has no trustline, a key is wrong, or the contract would refuse.
-- Open a second case on a holder who has one, unless you pass `--another`. Running a command again after a timeout
-  should not freeze someone twice.
+- Open a second case on a holder who has one, unless you pass `--another`, and then only one from a court: the
+  contract allows no other. Running a command again after a timeout should not freeze someone twice.
 - `revoke` a holder who has no open case. That would freeze them outside the rules.
 - Sign anything but the exact call it built, or pay more than 200 XLM in fees for one call.
 
@@ -155,6 +159,12 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
   or frozen with old offers still open. It exits 1 when something is left to do.
 - Offers that a full revoke removed do not come back when the holder is released.
 - A rejected court order stays in force: only two officers can release it.
+- After the reviewer's time to answer has passed, an appeal can still be accepted but not rejected, and anyone can
+  release the holder, unless the order is from a court. The kit has no command for that yet. With the
+  [Stellar CLI](https://developers.stellar.org/docs/tools/cli), any account can send it:
+  `stellar contract invoke --id C... --source <any> --network testnet -- release_unanswered --case_id 1`
+- After a holder wins an appeal, only a court order can freeze them again until the cooldown has passed. `freeze`
+  says so if the contract refuses.
 
 Run on testnet on 26 December 2026:
 
@@ -392,6 +402,8 @@ case 5  holder GCGA…66YK
 | 1 | something does |
 | 2 | it could not check |
 
+An appeal whose time has passed is listed as `answer overdue`.
+
 A read that fails is never treated as "all fine": the whole check fails with exit 2. That makes it safe to run on a
 schedule and alert on anything but 0. `watch` does not schedule itself.
 
@@ -424,6 +436,8 @@ internal/fakerpc/ a stand-in RPC server for tests
 ```
 
 ## Checking it
+
+All the testnet checks named here were run again against the current contract on 27 December 2026.
 
 ```sh
 go test ./...
