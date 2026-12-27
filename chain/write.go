@@ -35,13 +35,14 @@ type Writer struct {
 type countersign func(ctx context.Context, approvals []xdr.SorobanAuthorizationEntry, call xdr.InvokeContractArgs) error
 
 var (
-	_ contract.Freezer   = (*Writer)(nil)
-	_ contract.Confirmer = (*Writer)(nil)
-	_ contract.Releaser  = (*Writer)(nil)
-	_ contract.Taker     = (*Writer)(nil)
-	_ contract.Decider   = (*Writer)(nil)
-	_ contract.Rotator   = (*Writer)(nil)
-	_ contract.Appealer  = (*Writer)(nil)
+	_ contract.Freezer      = (*Writer)(nil)
+	_ contract.Confirmer    = (*Writer)(nil)
+	_ contract.Releaser     = (*Writer)(nil)
+	_ contract.Taker        = (*Writer)(nil)
+	_ contract.Decider      = (*Writer)(nil)
+	_ contract.Rotator      = (*Writer)(nil)
+	_ contract.Appealer     = (*Writer)(nil)
+	_ contract.LateReleaser = (*Writer)(nil)
 )
 
 // Writer returns a writer that can sign for these keys.
@@ -121,6 +122,18 @@ func (w *Writer) Appeal(ctx context.Context, id uint64, appeal contract.Fingerpr
 		return fmt.Errorf("only the holder can appeal: %w", err)
 	}
 	_, err = w.invoke(ctx, opened.Holder, w.signHere(), "appeal", u64Val(id), bytesVal(appeal[:]))
+	return err
+}
+
+// ReleaseExpired lifts a freeze that got no order in time. payer sends it and pays the fee.
+func (w *Writer) ReleaseExpired(ctx context.Context, payer string, id uint64) error {
+	_, err := w.invoke(ctx, payer, w.signHere(), "release_expired", u64Val(id))
+	return err
+}
+
+// ReleaseUnanswered lifts a freeze whose appeal got no answer in time. payer sends it and pays the fee.
+func (w *Writer) ReleaseUnanswered(ctx context.Context, payer string, id uint64) error {
+	_, err := w.invoke(ctx, payer, w.signHere(), "release_unanswered", u64Val(id))
 	return err
 }
 

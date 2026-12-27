@@ -111,6 +111,15 @@ type Appealer interface {
 	Appeal(ctx context.Context, id uint64, appeal Fingerprint) error
 }
 
+// LateReleaser lifts a freeze whose time ran out. Anyone may do it, so payer is whoever sends it and
+// pays the network's fee.
+type LateReleaser interface {
+	// ReleaseExpired is for a case that got no order in time.
+	ReleaseExpired(ctx context.Context, payer string, id uint64) error
+	// ReleaseUnanswered is for an appeal the reviewer did not answer in time.
+	ReleaseUnanswered(ctx context.Context, payer string, id uint64) error
+}
+
 // Freezer opens cases. It returns the new case's number.
 type Freezer interface {
 	Freeze(ctx context.Context, officer, holder string, reason Fingerprint) (uint64, error)
@@ -119,7 +128,7 @@ type Freezer interface {
 
 // Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
 // by whoever builds the client, so this package never holds a key. Freezer, Confirmer, Releaser,
-// Taker, Decider, Rotator and Appealer are implemented.
+// Taker, Decider, Rotator, Appealer and LateReleaser are implemented.
 type Writer interface {
 	Freezer
 	Confirmer
@@ -128,7 +137,7 @@ type Writer interface {
 	Taker
 	Rotator
 	Appealer
-	ReleaseExpired(ctx context.Context, id uint64) error
+	LateReleaser
 	Withdraw(ctx context.Context, officer string, id uint64) error
 	KeepAlive(ctx context.Context, id uint64) error
 	// Refreeze applies an open case again, after the holder re-created their trustline.
