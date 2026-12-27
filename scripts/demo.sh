@@ -54,7 +54,6 @@ refused() {
   die "failed for another reason: $(echo "$out" | tail -3)"
 }
 send() { stellar tx new payment --source "$RUN-holder" --destination "$(addr friend)" --asset "DEMO:$ISSUER" --amount $U; }
-print() { sha256sum "$1" | cut -c1-64; }
 
 step "1. Six new testnet accounts: an issuer, two officers, a reviewer, a holder and a friend"
 fund $people
@@ -88,10 +87,11 @@ kit 0 freeze --holder "$HOLDER" --reason reason.txt --order order.txt
 step "5. The holder tries to send"
 refused SrcNotAuthorized send
 
-step "6. The holder appeals, signing with their own key"
+step "6. The holder looks up why, from the token alone, and appeals with their own key"
+out=$("$BIN" status --asset "DEMO:$ISSUER" --holder "$HOLDER" 2>&1); [ $? = 1 ] || die "status: $out"
+echo "$out" | sed 's/^/   | /'
 echo "made-up appeal: this account was never taken over" >appeal.txt
-tx stellar contract invoke --id "$RULES" --source "$RUN-holder" --send=yes -- appeal --case_id 1 --appeal "$(print appeal.txt)"
-note "the appeal is on the case"
+CASEFREEZE_HOLDER_KEY=$(secret holder) kit 0 appeal --case 1 --appeal appeal.txt
 
 step "7. The reviewer finds the freeze was wrong"
 echo "made-up answer: the report was a mistake" >answer.txt
