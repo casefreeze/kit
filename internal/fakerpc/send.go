@@ -71,12 +71,23 @@ func (s *Server) send(envelope string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	sender := tx.SourceAccount().ToAccountId().Address()
-	if len(tx.Signatures()) != 1 {
-		return nil, errors.New("want one signature")
+	// One signature for every account that pays or acts, and no more.
+	accounts := []string{tx.SourceAccount().ToAccountId().Address()}
+	for _, op := range tx.Operations() {
+		if op.SourceAccount == nil {
+			continue
+		}
+		if source := op.SourceAccount.ToAccountId().Address(); !slices.Contains(accounts, source) {
+			accounts = append(accounts, source)
+		}
 	}
-	if !s.signedBySender(sender, hash[:], tx.Signatures()[0].Signature) {
-		return nil, errors.New("the sender's signature is wrong")
+	if len(tx.Signatures()) != len(accounts) {
+		return nil, fmt.Errorf("want %d signatures", len(accounts))
+	}
+	for i, account := range accounts {
+		if !s.signedBySender(account, hash[:], tx.Signatures()[i].Signature) {
+			return nil, errors.New("the sender's signature is wrong")
+		}
 	}
 	op := tx.Operations()[0]
 	if invoke, ok := op.Body.GetInvokeHostFunctionOp(); ok {
