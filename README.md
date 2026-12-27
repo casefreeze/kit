@@ -239,8 +239,8 @@ A smart wallet or a vault is a contract (`C...`), and `--holder` takes one. It h
 token's contract keeps its balance and one flag, so a `freeze` is complete without the issuer's key.
 
 - A frozen contract can neither send **nor receive**.
-- **It can appeal only if its own code can make the call.** The kit has no command for it, and nobody else can appeal
-  for it.
+- **A smart wallet that checks its owner's signature can appeal with it.** A contract with no signer, such as a simple
+  vault, can appeal only if its own code makes the call. The kit has no command for appeals yet.
 - If it holds tokens for many people, they are all frozen together.
 
 Run on testnet on 26 December 2026 by `scripts/testnet-holder.sh`, with the
@@ -252,6 +252,11 @@ Run on testnet on 26 December 2026 by `scripts/testnet-holder.sh`, with the
 | the contract appeals through its own code | recorded, and `watch` reported it as waiting |
 | `decide --uphold`, then `clawback` | 10 tokens taken from the contract |
 | `release` | it could send again |
+
+A smart wallet was tried on 27 December 2026, with the
+[test wallet](https://github.com/casefreeze/contracts/tree/main/contracts/test-wallet): while frozen it could not send,
+its owner's signature filed the appeal, and after `decide --reject` it sent again. That run signed with a one-off
+program, not a command of the kit.
 
 ## Two officers, two computers
 
