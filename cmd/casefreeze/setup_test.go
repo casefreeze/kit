@@ -28,7 +28,7 @@ func TestSetupShowsThenDoes(t *testing.T) {
 	world, args, issuer := settingUp(t)
 	code, out, errs := casefreeze(args...)
 	says(t, code, out, errs, exitComplete, "to do:", "1. let the issuer", "5. hand the token over",
-		"Nothing was changed", "72h0m0s", "can give the token back")
+		"Nothing was changed", "72h0m0s", "Only two officers", "can give the token back")
 	if len(world.Sent) != 0 {
 		t.Fatalf("%d sent without --yes", len(world.Sent))
 	}

@@ -103,6 +103,10 @@ func showPlan(out io.Writer, plan setup.Plan) {
 		fmt.Fprintln(out, "\nThe reviewer's account has one key that can sign. If it is lost, no appeal can be answered\n"+
 			"and the token cannot be handed back. Add a spare key to that account.")
 	}
+	if len(c.Officers) == 2 {
+		fmt.Fprintln(out, "\nOnly two officers. If either loses their key, no order can be attached, no freeze under an order can be\n"+
+			"released by officers, and the token cannot be handed back. Name three or more.")
+	}
 	if len(plan.Steps) == 0 {
 		return
 	}
