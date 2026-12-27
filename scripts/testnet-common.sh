@@ -45,3 +45,32 @@ tx() {
   done
   echo "$out" >&2; die "setup"
 }
+# patiently <arguments>: runs casefreeze, leaving $out and $got. The public server now and then fails to run
+# a simulation, before anything is sent, so only that is tried again.
+patiently() {
+  for try in 1 2 3 4; do
+    out=$("$BIN" "$@" 2>&1); got=$?
+    echo "$out" | grep -qF "asking the RPC server: [-32004]" || return 0
+    sleep 8
+  done
+}
+# run <exit code> <text it must say> <casefreeze arguments...>
+run() {
+  local code=$1 want=$2; shift 2
+  patiently "$@"
+  out=${out//$'\r'/}
+  echo "$out" | sed 's/^/    /'
+  [ "$got" = "$code" ] || die "exit $got, want $code: $1"
+  echo "$out" | grep -qF -- "$want" || die "output lacks '$want': $1"
+}
+# view <contract> <function> [arguments...]: what a contract says, asked by the account named holder.
+view() {
+  local id=$1; shift
+  for try in 1 2 3 4 5; do
+    stellar contract invoke --id "$id" --source "$RUN-holder" --send=no -- "$@" 2>/dev/null && return 0
+    sleep 8
+  done
+  die "could not read $1"
+}
+# rules_of: the contract that the setup just run printed.
+rules_of() { echo "$out" | sed -n 's/.*The rules contract is //p'; }

@@ -51,15 +51,6 @@ keys() {
   [ "$2" = - ] || export CASEFREEZE_SECOND_KEY=$(secret "$2")
   [ "$3" = - ] || export CASEFREEZE_ISSUER_KEY=$(secret "$3")
 }
-# patiently <arguments>: runs casefreeze, leaving $out and $got. The public server now and then fails to run
-# a simulation, before anything is sent, so only that is tried again.
-patiently() {
-  for try in 1 2 3 4; do
-    out=$("$BIN" "$@" 2>&1); got=$?
-    echo "$out" | grep -qF "asking the RPC server: [-32004]" || return 0
-    sleep 8
-  done
-}
 # expect <exit code> <text it must say> <command...>
 expect() {
   local code=$1 want=$2; shift 2

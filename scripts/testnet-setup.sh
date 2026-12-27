@@ -19,15 +19,6 @@ export CASEFREEZE_ISSUER_KEY=$(secret issuer)
 
 settings=(--officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm
   --emergency-window 10m --cooldown 10m --answer-time 10m)
-# run <exit code> <text it must say> <casefreeze arguments...>
-run() {
-  local code=$1 want=$2; shift 2
-  out=$("$BIN" "$@" 2>&1); got=$?
-  out=${out//$'\r'/}
-  echo "$out" | sed 's/^/    /'
-  [ "$got" = "$code" ] || die "exit $got, want $code: $1"
-  echo "$out" | grep -qF -- "$want" || die "output lacks '$want': $1"
-}
 # account <name> <python expression over the account as a>. Horizon is used only to report.
 account() {
   for try in 1 2 3 4 5; do
@@ -37,15 +28,6 @@ account() {
   done
   die "could not read the account of $1"
 }
-# view <contract> <function>
-view() {
-  for try in 1 2 3 4 5; do
-    stellar contract invoke --id "$1" --source "$RUN-holder" --send=no -- "$2" 2>/dev/null && return 0
-    sleep 8
-  done
-  die "could not read $2"
-}
-rules_of() { echo "$out" | sed -n 's/.*The rules contract is //p'; }
 
 echo "--- without --yes, nothing is sent"
 before=$(account issuer 'a["sequence"]')
