@@ -3,7 +3,6 @@ package chain
 import (
 	"context"
 	"crypto/sha256"
-	"fmt"
 	"net/http"
 
 	"github.com/casefreeze/kit/account"
@@ -56,28 +55,12 @@ func (d *Deployer) TokenAddress(code string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id, err := asset.ContractID(network.TestNetworkPassphrase)
-	if err != nil {
-		return "", err
-	}
-	return strkey.Encode(strkey.VersionByteContract, id[:])
+	return tokenAddress(asset)
 }
 
 // Exists says whether a contract is deployed at the address.
 func (d *Deployer) Exists(ctx context.Context, address string) (bool, error) {
-	v, err := addressVal(address)
-	if err != nil {
-		return false, err
-	}
-	entry, err := d.client.entry(ctx, xdr.LedgerKey{
-		Type: xdr.LedgerEntryTypeContractData,
-		ContractData: &xdr.LedgerKeyContractData{
-			Contract:   *v.Address,
-			Key:        xdr.ScVal{Type: xdr.ScValTypeScvLedgerKeyContractInstance},
-			Durability: xdr.ContractDataDurabilityPersistent,
-		},
-	})
-	return entry != nil, err
+	return d.client.exists(ctx, address)
 }
 
 // DeployToken creates the asset contract of one of the issuer's tokens.
@@ -97,15 +80,7 @@ func (d *Deployer) DeployToken(ctx context.Context, code string) error {
 
 // TokenAdmin is who the asset contract takes its orders from.
 func (d *Deployer) TokenAdmin(ctx context.Context, token string) (string, error) {
-	v, err := d.client.call(ctx, token, "admin")
-	if err != nil {
-		return "", err
-	}
-	admin, err := addressString(v)
-	if err != nil {
-		return "", fmt.Errorf("admin: %w", err)
-	}
-	return admin, nil
+	return d.client.tokenAdmin(ctx, token)
 }
 
 // Uploaded says whether this code is already on the chain.

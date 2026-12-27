@@ -26,6 +26,9 @@ const (
 	readSource = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
 )
 
+// errNoAnswer means the RPC server did not run a call, which says nothing about the contract.
+var errNoAnswer = errors.New("asking the RPC server")
+
 // Client reads one rules contract. It is not safe for use by several goroutines.
 type Client struct {
 	rpc   *rpcclient.Client
@@ -159,7 +162,7 @@ func (c *Client) call(ctx context.Context, target, function string, args ...xdr.
 	}
 	resp, err := c.rpc.SimulateTransaction(ctx, protocol.SimulateTransactionRequest{Transaction: envelope})
 	if err != nil {
-		return none, fmt.Errorf("%s: asking the RPC server: %w", function, err)
+		return none, fmt.Errorf("%s: %w: %w", function, errNoAnswer, err)
 	}
 	if resp.Error != "" {
 		return none, c.refusal(target, function, resp.Error)
