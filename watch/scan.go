@@ -49,7 +49,7 @@ func Scan(ctx context.Context, source Source) (Report, error) {
 		return Report{}, err
 	}
 	for id := uint64(1); id <= report.Cases; id++ {
-		c, warnings, err := look(ctx, source, id, now, config.AnswerTime)
+		c, warnings, err := Look(ctx, source, id, now, config.AnswerTime)
 		if err != nil {
 			return Report{}, fmt.Errorf("case %d: %w", id, err)
 		}
@@ -64,7 +64,9 @@ func Scan(ctx context.Context, source Source) (Report, error) {
 	return report, nil
 }
 
-func look(ctx context.Context, source Source, id, now, answerTime uint64) (contract.Case, []Warning, error) {
+// Look reads one case and says what needs attention about it. Scan does this for every case; it is for a
+// program that shows closed cases too. now is the ledger time and answerTime is from the rules.
+func Look(ctx context.Context, source Source, id, now, answerTime uint64) (contract.Case, []Warning, error) {
 	c, err := source.Case(ctx, id)
 	if err != nil || c.Ending != contract.Open {
 		return c, nil, err
