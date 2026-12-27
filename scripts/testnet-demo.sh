@@ -8,14 +8,14 @@
 # shellcheck source=testnet-common.sh
 . "$(cd "$(dirname "$0")" && pwd)/testnet-common.sh"
 
-holders="released won refused waiting withdrawn"
+holders="released won refused waiting withdrawn direct"
 fund issuer one two reviewer $holders
 ISSUER=$(addr issuer); ONE=$(addr one); TWO=$(addr two); REVIEWER=$(addr reviewer)
 cp "$WASM" casefreeze.wasm
 
 export CASEFREEZE_ISSUER_KEY=$(secret issuer)
 out=$("$BIN" setup --asset DEMO --officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm \
-  --emergency-window 72h --cooldown 168h --notice 24h --yes 2>&1) || { echo "$out" >&2; die "setup"; }
+  --emergency-window 72h --cooldown 168h --notice 24h --answer-time 120h --yes 2>&1) || { echo "$out" >&2; die "setup"; }
 RULES=$(echo "$out" | grep -F "rules contract is" | grep -o 'C[A-Z2-7]\{55\}')
 [ -n "$RULES" ] || die "no contract in: $out"
 echo "contract: $RULES"
@@ -49,5 +49,9 @@ echo "reason for example case 4" >reason4.txt
 run 0 freeze --holder "$(addr withdrawn)" --reason reason4.txt
 call one withdraw --officer "$ONE" --case_id 4
 ordered 5 waiting; appeal 5 waiting
+# The issuer's own key can still freeze with no case. The record shows that too.
+tx stellar tx new set-trustline-flags --source "$RUN-issuer" --trustor "$(addr direct)" --asset "DEMO:$ISSUER" \
+  --clear-authorize --clear-authorize-to-maintain-liabilities
+echo "ok      the issuer froze one account with no case"
 echo "ok      5 cases, 2 open"
 echo "DONE $RULES"
