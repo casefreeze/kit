@@ -3,6 +3,7 @@
 package fakerpc
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -53,6 +54,8 @@ type Server struct {
 	Sent []xdr.TransactionEnvelope
 	// OnSend applies the effect of a transaction.
 	OnSend func(op xdr.Operation)
+	// Wasm is the code each contract runs, for reading it back.
+	Wasm map[string][]byte
 	// Events is what getEvents serves, EventsPerPage at a time (all at once if zero). StopShort makes
 	// it stop making progress.
 	Events        []Event
@@ -297,6 +300,13 @@ func (s *Server) entries(keys []string) (any, error) {
 func (s *Server) deployed(key xdr.LedgerKey) (string, error) {
 	if key.Type == xdr.LedgerEntryTypeContractCode {
 		hash := key.MustContractCode().Hash
+		for _, wasm := range s.Wasm {
+			if sha256.Sum256(wasm) == [32]byte(hash) {
+				return xdr.MarshalBase64(xdr.LedgerEntryData{
+					Type: key.Type, ContractCode: &xdr.ContractCodeEntry{Hash: hash, Code: wasm},
+				})
+			}
+		}
 		if !s.Code[hash] {
 			return "", nil
 		}
@@ -306,13 +316,22 @@ func (s *Server) deployed(key xdr.LedgerKey) (string, error) {
 	}
 	data := key.MustContractData()
 	address, err := data.Contract.String()
-	if err != nil || !s.Contracts[address] {
+	if err != nil {
 		return "", err
+	}
+	value := Void()
+	if wasm, ok := s.Wasm[address]; ok {
+		hash := xdr.Hash(sha256.Sum256(wasm))
+		value = xdr.ScVal{Type: xdr.ScValTypeScvContractInstance, Instance: &xdr.ScContractInstance{
+			Executable: xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &hash},
+		}}
+	} else if !s.Contracts[address] {
+		return "", nil
 	}
 	return xdr.MarshalBase64(xdr.LedgerEntryData{
 		Type: key.Type,
 		ContractData: &xdr.ContractDataEntry{
-			Contract: data.Contract, Key: data.Key, Durability: data.Durability, Val: Void(),
+			Contract: data.Contract, Key: data.Key, Durability: data.Durability, Val: value,
 		},
 	})
 }
