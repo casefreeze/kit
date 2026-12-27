@@ -134,8 +134,8 @@ Before you use `--yes`:
   [a spare key](#a-spare-key-for-the-reviewer) before you need one.
 - **Name at least three officers.** With two, one lost key means no order can be attached, a court-ordered freeze can
   never be lifted, and the token can never be handed back. `setup` warns when you name only two.
-- **Giving the token back needs two officers and the reviewer together**, and no open case. The kit has no command for
-  it yet; it is the contract's `hand_back`.
+- **Giving the token back needs two officers and the reviewer together**, and no open case. See
+  [Giving the token back](#giving-the-token-back).
 - **There is no command for taking a holder's tokens**, and the contract has no such call. An issuer that has
   switched clawback on for its own account can still do it with its own key. `setup` does not switch it on, and the
   [public record](https://github.com/casefreeze/record) shows it when it happens.
@@ -174,7 +174,7 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 |---|---|
 | `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `submit` |
 | `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order or `release` on one computer |
-| `CASEFREEZE_REVIEWER_KEY` | `decide` |
+| `CASEFREEZE_REVIEWER_KEY` | `decide`, and `approve --sign` when the token is given back |
 | `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, and `freeze` or `submit` if you hold it |
 | `CASEFREEZE_HOLDER_KEY` | `appeal`, and `release-late`, where any account's key will do |
 
@@ -317,16 +317,54 @@ casefreeze approve --contract C... --request release.txt --holder G... --sign
 casefreeze submit --contract C... --request release.txt
 ```
 
+## Giving the token back
+
+Two officers and the reviewer can end the contract's power over the token and give it back to its issuer. The request
+goes round like a freeze does, to one person more:
+
+```sh
+# First officer. Needs no key. Every case has to be closed.
+casefreeze prepare-hand-back --contract C... --officer G... --second G... --out back.txt
+
+# The second officer, then the reviewer, or the other way round. Each uses only their own key.
+casefreeze approve --contract C... --request back.txt --asset CODE:ISSUER
+casefreeze approve --contract C... --request back.txt --asset CODE:ISSUER --sign
+
+# First officer, once both have signed.
+casefreeze submit --contract C... --request back.txt
+```
+
+- **It goes to the token's own issuer and nowhere else.** The contract itself would take any address, and a wrong one
+  could never be undone, so the kit has no option for it and will not sign for another.
+- It is refused when nobody can sign for the issuer's account: the token would be out of everyone's reach for good.
+  An issuer that locks its account can therefore never change its officers.
+- Each signature is good for about three days. The reviewer can use [a spare key](#a-spare-key-for-the-reviewer).
+- **From then on the issuer alone decides who is frozen**, with no case and no appeal, until it runs `setup` again.
+- An officer who goes on using the old contract is told that it does not run the token any more.
+
 ## Changing the officers
 
 The officers are fixed for the life of a contract. To change them, move the token to a new contract:
 
-1. Close the open cases. The contract does not let the token go while one is open.
-2. Two officers and the reviewer together hand the token back to the issuer, with the contract's `hand_back`. The kit
-   has no command for it yet.
-3. The issuer runs `setup` again with the new officers. That makes a new contract.
+1. Close the open cases.
+2. [Give the token back](#giving-the-token-back).
+3. The issuer runs `setup` with the new officers. That makes a new contract, with a new address to tell everyone.
 
-The old cases stay readable in the old contract. A holder who won an appeal there is not protected in the new one.
+The old cases stay readable in the old contract. A holder who won an appeal there is not protected in the new one, and
+between steps 2 and 3 there are no rules at all, so do them close together.
+
+Run on testnet on 27 December 2026 by `scripts/testnet-handback.sh`, each step with only that person's keys:
+
+| What was done | Result |
+|---|---|
+| `prepare-hand-back` while a case was open | refused, nothing written |
+| `approve` naming another token, or signing for the reviewer with an officer's key | nothing signed |
+| `submit` before the reviewer had signed | refused |
+| `submit` after both had signed, the reviewer with a spare key | the token took its orders from the issuer |
+| `freeze` on the old contract, or sending the same request again | refused |
+| `setup` with one officer replaced | a new contract; the new officer froze a holder, the one who left could not |
+| `status` with only the token and the holder | found the new contract |
+| reading the old case | still there |
 
 ## A spare key for the reviewer
 
@@ -459,6 +497,7 @@ scripts/testnet-setup.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-handback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 ```
 
 ## Limits
@@ -471,7 +510,6 @@ scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 - Keys sit in environment variables. There is no hardware wallet or multisignature support.
 - Between the two steps of a freeze there are a few seconds in which an old offer can still be taken.
 
-## Still to build
+## Plan
 
-A command to hand the token back.
-Plan: [ROADMAP.md](ROADMAP.md).
+[ROADMAP.md](ROADMAP.md).
