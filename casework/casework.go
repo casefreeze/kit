@@ -1,5 +1,5 @@
 // Package casework is what can be done to a case after it is opened: confirm, release, take tokens
-// back and decide.
+// back and decide, and what its holder can see and do.
 //
 // Each names the holder as well as the case number, so that a mistyped number cannot act on someone
 // else, and each looks at the holder again afterwards.

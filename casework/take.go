@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/casefreeze/kit/contract"
 	"github.com/casefreeze/kit/trustline"
@@ -52,8 +51,7 @@ func CanTake(ctx context.Context, chain TakeChain, holder string, call contract.
 	if errors.Is(err, contract.ErrNoticeRunning) {
 		// The refusal stands whether or not the end can be worked out.
 		if config, read := chain.Config(ctx); read == nil {
-			ends := time.Unix(int64(c.OrderedAt+config.Notice), 0).UTC()
-			return none, fmt.Errorf("%w: it ends %s", err, ends.Format("2 January 2006 at 15:04:05 UTC"))
+			return none, fmt.Errorf("%w: it ends %s", err, Date(c.OrderedAt+config.Notice))
 		}
 	}
 	if err != nil {
