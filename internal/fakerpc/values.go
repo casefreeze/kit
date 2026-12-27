@@ -135,3 +135,9 @@ func Case(holder string) map[string]xdr.ScVal {
 		"closed_at":   U64(0),
 	}
 }
+
+// Symbol is a contract Symbol.
+func Symbol(name string) xdr.ScVal {
+	s := xdr.ScSymbol(name)
+	return xdr.ScVal{Type: xdr.ScValTypeScvSymbol, Sym: &s}
+}

@@ -53,6 +53,11 @@ type Server struct {
 	Sent []xdr.TransactionEnvelope
 	// OnSend applies the effect of a transaction.
 	OnSend func(op xdr.Operation)
+	// Events is what getEvents serves, EventsPerPage at a time (all at once if zero). StopShort makes
+	// it stop making progress.
+	Events        []Event
+	EventsPerPage int
+	StopShort     bool
 }
 
 // AccountKeys is who can sign for an account, as its ledger entry says.
@@ -93,6 +98,9 @@ func New(t *testing.T) *Server {
 			Params struct {
 				Transaction string   `json:"transaction"`
 				Keys        []string `json:"keys"`
+				Pagination  struct {
+					Cursor string `json:"cursor"`
+				} `json:"pagination"`
 			} `json:"params"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
@@ -104,6 +112,10 @@ func New(t *testing.T) *Server {
 		switch request.Method {
 		case "getLatestLedger":
 			result = map[string]any{"sequence": 1, "closeTime": strconv.FormatInt(s.Time, 10)}
+		case "getHealth":
+			result = s.health()
+		case "getEvents":
+			result, err = s.events(request.Params.Pagination.Cursor)
 		case "simulateTransaction":
 			result, err = s.simulate(request.Params.Transaction)
 		case "sendTransaction":

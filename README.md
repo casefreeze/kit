@@ -416,6 +416,7 @@ setup/            what a new deployment still needs, and doing it in order
 account/          the flags of a Stellar account that matter here
 freeze/           the order of a complete freeze, and what to say when half of it fails
 casework/         confirm, release, decide and clawback: the checks before, and a look after
+history/          what was done to the token, whoever did it, from the network's event log
 watch/            the warning rules, and the scan over every case
 contract/         the case rules contract: data and calls
 trustline/        how far a holder can still use the token
