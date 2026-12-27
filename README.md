@@ -2,7 +2,7 @@
 
 A command line, written in Go, for issuers and holders. Testnet only. Not audited.
 
-**Setup, freeze, revoke, confirm, release, decide, clawback and watch work on testnet. Appealing and a status command are not built yet.**
+**Frozen? Start at [For a holder](#for-a-holder). Everything below works on testnet.**
 
 ## See it in one command
 
@@ -47,6 +47,55 @@ go install github.com/casefreeze/kit/cmd/casefreeze@v0.1.0
 
 **v0.1.0 was made for the contract as it was before 27 December 2026. Its `setup` does not work with the current one.**
 Until the next release, build the newest code with `go install github.com/casefreeze/kit/cmd/casefreeze@main`.
+
+## For a holder
+
+You know your address and your token. `status` finds the rest, and needs no key. These three commands are newer than
+v0.1.0, so for now [build the newest code](#get-it).
+
+```sh
+casefreeze status --asset FAIR:G... --holder G...
+```
+
+It says whether you are frozen, under which case, since when, whether there is an order, and what you can do now. It
+prints the next command with the contract and case number filled in, so there is nothing to look up.
+
+**To appeal**, write down why the freeze is wrong, put your own key in `CASEFREEZE_HOLDER_KEY`, and run:
+
+```sh
+casefreeze appeal --contract C... --case 1 --appeal appeal.txt
+```
+
+- Only the fingerprint goes on the network. **Send the document itself to the reviewer or the issuer**, and keep the
+  exact file.
+- You have one appeal for each case. Appealing before there is an order can free you sooner, but you cannot add to
+  that appeal once an order comes. If no order comes, the freeze runs out anyway.
+
+**When the time has run out**, nothing lifts the freeze by itself, but anyone can. This works when no order came in
+time, and when the reviewer did not answer your appeal in time:
+
+```sh
+casefreeze release-late --contract C... --case 1 --holder G...
+```
+
+Any account's key will do in `CASEFREEZE_HOLDER_KEY`: it only pays the network's fee. If it is too early, the command
+says until when, and sends nothing. A freeze under a court order never runs out: only two officers can release it.
+
+`status` exits 0 when no case is open and the holder can send, 1 for anything else and 2 when it could not check, so
+a wallet's support desk can use it in a script.
+
+Run on testnet on 27 December 2026 by `scripts/testnet-appeal.sh`. Every `status` was given the token and the holder,
+not the contract:
+
+| What was done | Result |
+|---|---|
+| `status` of a holder who is not frozen | said so |
+| `status` after a freeze | named the contract, the case and the next command |
+| `appeal` with another holder's key, or twice | refused |
+| `appeal` by the holder | the case holds the fingerprint of the document |
+| `release-late` before the time had run out, or under a court order | refused, saying until when or why |
+| `release-late` by a stranger, on a case that got no order in time | the holder could pay again |
+| `release-late` by the holder, whose appeal got no answer in time | the holder could pay again |
 
 ## `setup`: one command for the issuer
 
@@ -125,6 +174,7 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 | `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order, `release` or `clawback` on one computer |
 | `CASEFREEZE_REVIEWER_KEY` | `decide` |
 | `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, and `freeze` or `submit` if you hold it |
+| `CASEFREEZE_HOLDER_KEY` | `appeal`, and `release-late`, where any account's key will do |
 
 Keys are never taken on the command line, where shells keep a history, and never printed.
 
@@ -176,9 +226,7 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
 - A rejected court order stays in force: only two officers can release it.
 - `decide --uphold` is refused on a case that has no order yet: there is nothing to judge.
 - After the reviewer's time to answer has passed, an appeal can still be accepted but not rejected, and anyone can
-  release the holder, unless the order is from a court. The kit has no command for that yet. With the
-  [Stellar CLI](https://developers.stellar.org/docs/tools/cli), any account can send it:
-  `stellar contract invoke --id C... --source <any> --network testnet -- release_unanswered --case_id 1`
+  release the holder with [`release-late`](#for-a-holder), unless the order is from a court.
 - After a holder wins an appeal, only a court order can freeze them again until the cooldown has passed. `freeze`
   says so if the contract refuses.
 
@@ -240,7 +288,7 @@ token's contract keeps its balance and one flag, so a `freeze` is complete witho
 
 - A frozen contract can neither send **nor receive**.
 - **A smart wallet that checks its owner's signature can appeal with it.** A contract with no signer, such as a simple
-  vault, can appeal only if its own code makes the call. The kit has no command for appeals yet.
+  vault, can appeal only if its own code makes the call. The `appeal` command signs for accounts only.
 - If it holds tokens for many people, they are all frozen together.
 
 Run on testnet on 26 December 2026 by `scripts/testnet-holder.sh`, with the
@@ -393,7 +441,7 @@ It reads every case on testnet and lists the open ones that need somebody. It on
 go run ./cmd/casefreeze watch --contract <rules contract address>
 ```
 
-Output from a testnet run on 26 December 2026 (holder addresses shortened here):
+Output from a testnet run on 26 December 2026 (holder addresses shortened here, in the wording used now):
 
 ```text
 cases: 7, open: 6, needing attention: 4
@@ -414,7 +462,8 @@ case 4  holder GC3S…KNEP
 
 case 5  holder GCGA…66YK
   expired
-      No order arrived in time. The holder stays frozen until someone calls release_expired.
+      No order arrived in time. The holder stays frozen until someone releases them, which anyone
+      can do (casefreeze release-late).
 ```
 
 | Exit code | Meaning |
@@ -434,6 +483,7 @@ schedule and alert on anything but 0. `watch` does not schedule itself.
 flowchart LR
     W[watch] --> C[chain]
     S[setup] -->|the issuer's key| C
+    H[status, appeal, release-late] --> C
     F[freeze, revoke, confirm, release, decide, clawback, two-computer commands] --> C
     C -->|signed calls| R
     C -->|full revoke| L
@@ -448,7 +498,8 @@ chain/            reads and changes the contract and trustlines through Stellar 
 setup/            what a new deployment still needs, and doing it in order
 account/          the flags of a Stellar account that matter here
 freeze/           the order of a complete freeze, and what to say when half of it fails
-casework/         confirm, release, decide and clawback: the checks before, and a look after
+casework/         confirm, release, decide and clawback: the checks before, and a look after. Also what a
+                  holder can see and do
 history/          what was done to the token, whoever did it, from the network's event log
 watch/            the warning rules, and the scan over every case
 contract/         the case rules contract: data and calls
@@ -481,12 +532,14 @@ disappear:
 scripts/testnet-setup.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-clawback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 ```
 
 ## Limits
 
-- It reads every case ever opened, one at a time. This will be slow with many cases.
+- `watch` reads every case ever opened, one at a time. This will be slow with many cases. `status` reads back from the
+  newest until it has all of the holder's open cases.
 - Reading a case whose storage has been archived is not tested.
 - `setup` uploads whatever contract file you give it. Build it yourself from the source.
 - A holder that is a contract is tested against the stand-in server only, not on testnet.
@@ -496,5 +549,5 @@ scripts/testnet-clawback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 
 ## Still to build
 
-Appeal, and a holder's status in plain words.
+A command to hand the token back.
 Plan: [ROADMAP.md](ROADMAP.md).
