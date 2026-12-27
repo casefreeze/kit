@@ -45,7 +45,7 @@ var reasons = map[Error]string{
 	ErrNoAppeal:             "there is no appeal to decide",
 	ErrAlreadyDecided:       "the appeal has already been decided",
 	ErrTooSoon:              "one officer froze this holder too recently to do it again alone; a second officer with an order can",
-	ErrNoOrder:              "tokens can only be taken on a case that has an order",
+	ErrNoOrder:              "the case has no order yet: nothing can be taken and the reviewer cannot uphold it",
 	ErrNoticeRunning:        "the notice period is still running",
 	ErrAppealPending:        "the holder's appeal has no answer yet",
 	ErrTokenRefused:         "the token refused to give up the amount",

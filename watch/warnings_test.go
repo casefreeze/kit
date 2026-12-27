@@ -15,6 +15,7 @@ func TestCheck(t *testing.T) {
 	answered := contract.Case{Order: doc, Appeal: doc, Decision: doc}
 	waiting := contract.Case{Order: doc, Appeal: doc, AppealedAt: 450}
 	court := contract.Case{Order: doc, Court: true, Appeal: doc}
+	lateOrder := contract.Case{Order: doc, Appeal: doc, AppealedAt: 450, OrderedAt: 480}
 
 	for _, tt := range []struct {
 		name  string
@@ -32,9 +33,11 @@ func TestCheck(t *testing.T) {
 		{"appeal unanswered", waiting, trustline.Revoked, 549, []Warning{AppealWaiting}},
 		{"answer overdue", waiting, trustline.Revoked, 550, []Warning{AnswerOverdue}},
 		{"a court order is never overdue", court, trustline.Revoked, 500, []Warning{AppealWaiting}},
+		{"order came after the appeal", lateOrder, trustline.Revoked, 579, []Warning{AppealWaiting}},
+		{"time counted from the order", lateOrder, trustline.Revoked, 580, []Warning{AnswerOverdue}},
 		{"appeal answered", answered, trustline.Revoked, 500, nil},
 		{"several at once", contract.Case{ExpiresAt: 100, Appeal: doc}, trustline.Limited, 200,
-			[]Warning{Incomplete, Expired, AnswerOverdue}},
+			[]Warning{Incomplete, Expired, AppealWaiting}},
 		{"closed case", contract.Case{Ending: contract.Released, Appeal: doc}, trustline.Authorized, 500, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

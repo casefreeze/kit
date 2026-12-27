@@ -39,10 +39,11 @@ func Check(c contract.Case, state trustline.State, now, answerTime uint64) []War
 	if c.Order == nil && now >= c.ExpiresAt {
 		found = append(found, Expired)
 	}
-	// A court order does not wait for the reviewer, so it is never overdue.
+	// The reviewer's time starts when there is both an appeal and an order. A freeze without an order lifts by
+	// itself and a court order does not wait for the reviewer, so neither is ever overdue.
 	switch {
 	case c.Appeal == nil || c.Decision != nil:
-	case !c.Court && now >= c.AppealedAt+answerTime:
+	case !c.Court && c.Order != nil && now >= max(c.AppealedAt, c.OrderedAt)+answerTime:
 		found = append(found, AnswerOverdue)
 	default:
 		found = append(found, AppealWaiting)

@@ -77,7 +77,7 @@ do them. In PowerShell, put quotes around the list of officers.
 | `--emergency-window` | how long a freeze lasts when no order arrives |
 | `--cooldown` | how much longer one officer waits to freeze the same holder again |
 | `--notice` | how long after an order before tokens can be taken back |
-| `--answer-time` | how long the reviewer has to answer an appeal before anyone can release the holder |
+| `--answer-time` | how long the reviewer has to answer, from when there is both an appeal and an order, before anyone can release the holder |
 
 Before you use `--yes`:
 
@@ -174,6 +174,7 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
   or frozen with old offers still open. It exits 1 when something is left to do.
 - Offers that a full revoke removed do not come back when the holder is released.
 - A rejected court order stays in force: only two officers can release it.
+- `decide --uphold` is refused on a case that has no order yet: there is nothing to judge.
 - After the reviewer's time to answer has passed, an appeal can still be accepted but not rejected, and anyone can
   release the holder, unless the order is from a court. The kit has no command for that yet. With the
   [Stellar CLI](https://developers.stellar.org/docs/tools/cli), any account can send it:
