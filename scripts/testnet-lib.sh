@@ -1,6 +1,7 @@
 # Shared setup for the testnet checks: source it, do not run it. It takes the script's two arguments,
 # the contract's wasm and the casefreeze binary, and leaves a fresh contract in $RULES, made with the
 # Stellar CLI, with three holders (first, second, other) who each have tokens and a standing offer.
+# A script that has to wait for a time to run out sets EMERGENCY or ANSWER to fewer seconds first.
 # shellcheck source=testnet-common.sh
 . "$(cd "$(dirname "$0")" && pwd)/testnet-common.sh"
 
@@ -22,7 +23,7 @@ SAC=$(stellar contract id asset --asset "$ASSET") || die "asset contract"
 # A deploy sometimes times out on a slow connection. A second contract left behind does no harm on testnet.
 for try in 1 2 3; do
   RULES=$(stellar contract deploy --wasm "$WASM" --source "$RUN-issuer" -- --token "$SAC" --officers "[\"$ONE\",\"$TWO\"]" \
-  --reviewer "$REVIEWER" --emergency_window 600 --cooldown 600 --notice 60 --answer_time 600 2>/tmp/$RUN-rules.log) && break
+  --reviewer "$REVIEWER" --emergency_window "${EMERGENCY:-600}" --cooldown 600 --notice 60 --answer_time "${ANSWER:-600}" 2>/tmp/$RUN-rules.log) && break
   [ "$try" = 3 ] && { cat /tmp/$RUN-rules.log >&2; die "rules contract"; }
   sleep 10
 done
@@ -50,10 +51,19 @@ keys() {
   [ "$2" = - ] || export CASEFREEZE_SECOND_KEY=$(secret "$2")
   [ "$3" = - ] || export CASEFREEZE_ISSUER_KEY=$(secret "$3")
 }
+# patiently <arguments>: runs casefreeze, leaving $out and $got. The public server now and then fails to run
+# a simulation, before anything is sent, so only that is tried again.
+patiently() {
+  for try in 1 2 3 4; do
+    out=$("$BIN" "$@" 2>&1); got=$?
+    echo "$out" | grep -qF "asking the RPC server: [-32004]" || return 0
+    sleep 8
+  done
+}
 # expect <exit code> <text it must say> <command...>
 expect() {
   local code=$1 want=$2; shift 2
-  out=$("$BIN" "$@" --contract "$RULES" 2>&1); got=$?
+  patiently "$@" --contract "$RULES"
   echo "$out" | sed 's/^/    /'
   [ "$got" = "$code" ] || die "exit $got, want $code: $*"
   echo "$out" | grep -qF "$want" || die "output lacks '$want': $*"

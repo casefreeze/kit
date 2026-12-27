@@ -4,7 +4,7 @@
 export PATH=$HOME/.cargo/bin:$HOME/.local/bin:$PATH
 export STELLAR_NETWORK=testnet
 # Lets a Windows binary run from WSL see the keys.
-export WSLENV=CASEFREEZE_OFFICER_KEY:CASEFREEZE_SECOND_KEY:CASEFREEZE_ISSUER_KEY:CASEFREEZE_REVIEWER_KEY
+export WSLENV=CASEFREEZE_OFFICER_KEY:CASEFREEZE_SECOND_KEY:CASEFREEZE_ISSUER_KEY:CASEFREEZE_REVIEWER_KEY:CASEFREEZE_HOLDER_KEY
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WASM=$1
 [ -f "$WASM" ] && [ -x "$2" ] || { echo "usage: $0 casefreeze.wasm casefreeze-binary" >&2; exit 2; }
