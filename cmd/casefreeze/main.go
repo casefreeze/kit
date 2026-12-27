@@ -17,7 +17,9 @@ setup    --asset CODE --officers G...,G... --reviewer G... --wasm FILE
          --emergency-window 72h --cooldown 168h --notice 24h [--yes]
          put a new deployment in place; without --yes, only show what would be done
 
-Every other command also takes --contract C...
+version  say which release this is
+
+Every command below also takes --contract C...
 
 watch    say which open cases need a person (needs no key)
 freeze   --holder G... --reason FILE [--order FILE [--court]] [--another]
@@ -77,6 +79,7 @@ func main() {
 
 func run(ctx context.Context, args []string, out, errs io.Writer) int {
 	commands := map[string]func(context.Context, []string, io.Writer, io.Writer) int{
+		"version": runVersion,
 		"setup":   runSetup,
 		"watch":   runWatch,
 		"freeze":  runFreeze,
