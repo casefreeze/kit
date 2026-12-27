@@ -1,0 +1,110 @@
+# Builds the command line for each kind of computer and runs each build on one. A tag such as v0.1.0 then
+# publishes them as a release, with the notes in docs/releases. Run by hand, it builds and checks only.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The contract with the example cases, which each build reads from testnet with no key.
+  CONTRACT: CDTR7NAYVADDVIVVDLQ56KV56YU2QPPWYEHZKJJ6IM7IN3BIYZ3FKNTE
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # Go reads the version from the tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: bash scripts/build-release.sh "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+
+  check:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, file: casefreeze_linux_amd64 }
+          - { runner: ubuntu-24.04-arm, file: casefreeze_linux_arm64 }
+          - { runner: macos-latest, file: casefreeze_darwin_arm64 }
+          - { runner: macos-15-intel, file: casefreeze_darwin_amd64 }
+          - { runner: windows-latest, file: casefreeze_windows_amd64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Unpack and run it
+        shell: bash
+        env:
+          FILE: ${{ matrix.file }}
+        run: |
+          if [ -f "$FILE.zip" ]; then unzip -q "$FILE.zip"; else tar -xzf "$FILE.tar.gz"; fi
+          said=$("./$FILE/casefreeze" version | tr -d '\r')
+          echo "$said"
+          system=${FILE#casefreeze_}
+          case "$said" in
+            *" ${system%_*}/${system#*_}") ;;
+            *) echo "it says it is built for something else"; exit 1 ;;
+          esac
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$(echo "$said" | cut -d' ' -f2)" = "$GITHUB_REF_NAME" ] || { echo "not the tagged version"; exit 1; }
+          fi
+          # 0: nothing needs attention. 1: something does. 2: it could not check.
+          code=0; "./$FILE/casefreeze" watch --contract "$CONTRACT" || code=$?
+          [ "$code" -le 1 ]
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Publish as a test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease
+          --title "$GITHUB_REF_NAME (test release)" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+          "$RUNNER_TEMP"/release/*
+
+  install:
+    if: github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: Install the release with go install
+        run: |
+          go install "github.com/casefreeze/kit/cmd/casefreeze@$GITHUB_REF_NAME"
+          "$(go env GOPATH)/bin/casefreeze" version | grep -F " $GITHUB_REF_NAME "
