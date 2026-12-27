@@ -56,7 +56,7 @@ jobs:
         env:
           FILE: ${{ matrix.file }}
         run: |
-          if [ -f "$FILE.zip" ]; then unzip -q "$FILE.zip"; else tar -xzf "$FILE.tar.gz"; fi
+          if [ -f "$FILE.zip" ]; then 7z x -y "$FILE.zip" >/dev/null; else tar -xzf "$FILE.tar.gz"; fi
           said=$("./$FILE/casefreeze" version | tr -d '\r')
           echo "$said"
           system=${FILE#casefreeze_}
