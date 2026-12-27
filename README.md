@@ -4,6 +4,21 @@ A command line, written in Go, for issuers and holders. Testnet only. Not audite
 
 **Setup, freeze, revoke, confirm, release, decide, clawback and watch work on testnet. Appealing and a status command are not built yet.**
 
+## See it in one command
+
+One freeze from start to finish on testnet, with made-up people and keys that are thrown away: two officers freeze a
+holder, the holder's payment is refused, the holder appeals, the reviewer finds the freeze was wrong, the holder sends
+again, and a new freeze is refused.
+
+```sh
+git clone https://github.com/casefreeze/contracts
+git clone https://github.com/casefreeze/kit
+cd kit && bash scripts/demo.sh
+```
+
+It needs Linux or WSL with Go 1.26, Rust with the `wasm32v1-none` target and the Stellar CLI. It builds both programs
+first, so the first run takes longest. On 27 December 2026 a run took three and a half minutes.
+
 ## The problem
 
 Very little happens by itself in [CaseFreeze](https://github.com/casefreeze/contracts). A freeze through Stellar's
