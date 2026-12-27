@@ -18,7 +18,7 @@ echo "why they were frozen" >reason.txt
 export CASEFREEZE_ISSUER_KEY=$(secret issuer)
 
 settings=(--officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm
-  --emergency-window 10m --cooldown 10m --notice 1m --answer-time 10m)
+  --emergency-window 10m --cooldown 10m --answer-time 10m)
 # run <exit code> <text it must say> <casefreeze arguments...>
 run() {
   local code=$1 want=$2; shift 2
@@ -59,8 +59,8 @@ echo "ok      nothing sent"
 echo "--- with --yes, the deployment is made"
 run 0 "Set up." setup --asset FAIR "${settings[@]}" --yes
 RULES=$(rules_of)
-[ "$(account issuer 'a["flags"]["auth_revocable"] and a["flags"]["auth_clawback_enabled"]')" = True ] || die "the issuer's flags are not set"
-echo "ok      the issuer can freeze and take back"
+[ "$(account issuer 'a["flags"]["auth_revocable"], a["flags"]["auth_clawback_enabled"]')" = "True False" ] || die "the issuer's flags are not as planned"
+echo "ok      the issuer can freeze, and taking tokens back is not switched on"
 SAC=$(stellar contract id asset --asset "$ASSET")
 [ "$(view "$SAC" admin)" = "\"$RULES\"" ] || die "the token's admin is $(view "$SAC" admin)"
 echo "ok      the token is run by $RULES"
@@ -68,7 +68,7 @@ config=$(view "$RULES" config)
 for part in "$SAC" "$ONE" "$TWO" "$REVIEWER"; do
   echo "$config" | grep -qF "$part" || die "the setup lacks $part: $config"
 done
-for part in '"emergency_window":"?600"?' '"cooldown":"?600"?' '"notice":"?60"?' '"answer_time":"?600"?'; do
+for part in '"emergency_window":"?600"?' '"cooldown":"?600"?' '"answer_time":"?600"?'; do
   echo "$config" | grep -qE "$part" || die "the setup lacks $part: $config"
 done
 echo "ok      the contract says what was asked for"
@@ -76,7 +76,7 @@ echo "ok      the contract says what was asked for"
 echo "--- running it again sends nothing"
 before=$(account issuer 'a["sequence"]')
 run 0 "already in place" setup --asset FAIR "${settings[@]}" --yes
-run 2 "already run by" setup --asset FAIR "${settings[@]}" --notice 2m --yes
+run 2 "already run by" setup --asset FAIR "${settings[@]}" --cooldown 11m --yes
 [ "$(account issuer 'a["sequence"]')" = "$before" ] || die "something was sent"
 echo "ok      nothing sent"
 
@@ -85,9 +85,6 @@ tx stellar tx new change-trust --source "$RUN-holder" --line "$ASSET"
 tx stellar tx new payment --source "$RUN-issuer" --destination "$(addr holder)" --asset "$ASSET" --amount 1000000000
 export CASEFREEZE_OFFICER_KEY=$(secret one)
 run 0 "frozen completely" freeze --contract "$RULES" --holder "$(addr holder)" --reason reason.txt
-[ "$(account holder '[b for b in a["balances"] if b.get("asset_code")=="FAIR"][0].get("is_clawback_enabled")')" = True ] ||
-  die "tokens could not be taken back from this holder"
-echo "ok      the tokens can be taken back"
 unset CASEFREEZE_OFFICER_KEY
 
 echo "--- a setup half done by hand is finished, not repeated"

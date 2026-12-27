@@ -9,13 +9,13 @@
 . "$(cd "$(dirname "$0")" && pwd)/testnet-common.sh"
 
 holders="released won refused waiting withdrawn direct"
-fund issuer one two reviewer $holders
+fund issuer one two three reviewer $holders
 ISSUER=$(addr issuer); ONE=$(addr one); TWO=$(addr two); REVIEWER=$(addr reviewer)
 cp "$WASM" casefreeze.wasm
 
 export CASEFREEZE_ISSUER_KEY=$(secret issuer)
-out=$("$BIN" setup --asset DEMO --officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm \
-  --emergency-window 72h --cooldown 168h --notice 24h --answer-time 120h --yes 2>&1) || { echo "$out" >&2; die "setup"; }
+out=$("$BIN" setup --asset DEMO --officers "$ONE,$TWO,$(addr three)" --reviewer "$REVIEWER" --wasm casefreeze.wasm \
+  --emergency-window 72h --cooldown 168h --answer-time 120h --yes 2>&1) || { echo "$out" >&2; die "setup"; }
 RULES=$(echo "$out" | grep -F "rules contract is" | grep -o 'C[A-Z2-7]\{55\}')
 [ -n "$RULES" ] || die "no contract in: $out"
 echo "contract: $RULES"

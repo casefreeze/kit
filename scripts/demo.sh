@@ -65,7 +65,7 @@ step "2. The issuer of the DEMO token hands the freeze power to a contract"
 note "It names the officers, the reviewer for appeals and the time limits."
 cp "$WASM" casefreeze.wasm
 out=$("$BIN" setup --asset DEMO --officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm \
-  --emergency-window 72h --cooldown 168h --notice 24h --answer-time 336h --yes 2>&1) || { echo "$out" >&2; die "setup"; }
+  --emergency-window 72h --cooldown 168h --answer-time 336h --yes 2>&1) || { echo "$out" >&2; die "setup"; }
 RULES=$(echo "$out" | grep -F "rules contract is" | grep -o 'C[A-Z2-7]\{55\}')
 [ -n "$RULES" ] || die "no contract in: $out"
 note "rules contract: $RULES"

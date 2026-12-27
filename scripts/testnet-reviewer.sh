@@ -7,12 +7,10 @@
 # shellcheck source=testnet-lib.sh
 . "$(cd "$(dirname "$0")" && pwd)/testnet-lib.sh"
 
-fund three
 stellar keys generate "$RUN-spare" >/dev/null 2>&1 || die "no spare key"
 SPARE=$(addr spare)
 cp "$WASM" casefreeze.wasm
 echo "the answer" >decision.txt
-AFTER="$ONE,$TWO,$(addr three)"
 
 # person <env variable> <name>: only that key is on the computer.
 person() {
@@ -25,7 +23,7 @@ signer() { tx stellar tx new set-options --source "$RUN-reviewer" --signer "$1" 
 plan() {
   person CASEFREEZE_ISSUER_KEY issuer
   out=$("$BIN" setup --asset SPARE --officers "$ONE,$TWO" --reviewer "$REVIEWER" --wasm casefreeze.wasm \
-    --emergency-window 10m --cooldown 10m --notice 1m --answer-time 10m 2>&1); got=$?
+    --emergency-window 10m --cooldown 10m --answer-time 10m 2>&1); got=$?
   out=${out//$'\r'/}
   [ "$got" = "$1" ] || die "setup: exit $got, want $1: $out"
   echo "$out" | grep -qF -- "$2" || die "setup lacks '$2': $out"
@@ -66,18 +64,4 @@ expect 2 "does not sign for" "${decide[@]}"
 person CASEFREEZE_REVIEWER_KEY spare
 expect 0 "can send again" "${decide[@]}"
 
-echo "--- the spare key also co-signs a change of officers"
-person - -
-expect 0 "Nothing is changed yet" prepare-officers --officer "$ONE" --second "$TWO" --officers "$AFTER" --out change.txt
-approve=(approve-officers --request change.txt --officers "$AFTER" --sign)
-person CASEFREEZE_SECOND_KEY two
-expect 0 "still to sign" "${approve[@]}"
-person CASEFREEZE_REVIEWER_KEY reviewer
-expect 2 "does not sign for" "${approve[@]}"
-person CASEFREEZE_REVIEWER_KEY spare
-expect 0 "still to sign" "${approve[@]}"
-person CASEFREEZE_OFFICER_KEY three
-expect 0 "Everyone has signed" "${approve[@]}"
-person CASEFREEZE_OFFICER_KEY one
-expect 0 "Changed." submit-officers --request change.txt
 echo "DONE"

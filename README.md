@@ -104,7 +104,7 @@ needed, shows them, and sends them in order:
 
 | Step | Why |
 |---|---|
-| Let the issuer freeze holders and take tokens back | two flags on the issuer's account |
+| Let the issuer freeze holders | one flag on the issuer's account. Its other flags are left as they are |
 | Create the token's asset contract | so a contract can act on the token |
 | Upload the rules contract's code | only the first time this code is used |
 | Create the rules contract | with your officers, reviewer and time limits |
@@ -114,8 +114,8 @@ Build the [contract](https://github.com/casefreeze/contracts) yourself with `ste
 issuer's key in `CASEFREEZE_ISSUER_KEY`, and look first:
 
 ```sh
-casefreeze setup --asset FAIR --officers G...,G... --reviewer G... \
-    --wasm casefreeze.wasm --emergency-window 72h --cooldown 168h --notice 24h --answer-time 336h
+casefreeze setup --asset FAIR --officers G...,G...,G... --reviewer G... \
+    --wasm casefreeze.wasm --emergency-window 72h --cooldown 168h --answer-time 336h
 ```
 
 Nothing is sent. It prints the addresses, the times in full and the steps left. Run the same command with `--yes` to
@@ -125,33 +125,35 @@ do them. In PowerShell, put quotes around the list of officers.
 |---|---|
 | `--emergency-window` | how long a freeze lasts when no order arrives |
 | `--cooldown` | how much longer one officer waits to freeze the same holder again |
-| `--notice` | how long after an order before tokens can be taken back |
 | `--answer-time` | how long the reviewer has to answer, from when there is both an appeal and an order, before anyone can release the holder |
 
 Before you use `--yes`:
 
-- **The reviewer's address and the times cannot be changed** on that contract afterwards. Give the reviewer's account
-  [a spare key](#a-spare-key-for-the-reviewer) before you need one. The officers can, see
-  [Changing the officers](#changing-the-officers).
+- **The officers, the reviewer's address and the times cannot be changed** on that contract afterwards. See
+  [Changing the officers](#changing-the-officers). Give the reviewer's account
+  [a spare key](#a-spare-key-for-the-reviewer) before you need one.
+- **Name at least three officers.** With two, one lost key means no order can be attached, a court-ordered freeze can
+  never be lifted, and the token can never be handed back. `setup` warns when you name only two.
 - **Giving the token back needs two officers and the reviewer together**, and no open case. The kit has no command for
   it yet; it is the contract's `hand_back`.
-- **Holders who already trust the token keep no take-back.** Stellar applies it to trustlines made after the flag is
-  set. They can still be frozen.
+- **There is no command for taking a holder's tokens**, and the contract has no such call. An issuer that has
+  switched clawback on for its own account can still do it with its own key. `setup` does not switch it on, and the
+  [public record](https://github.com/casefreeze/record) shows it when it happens.
 
 It checks that what you ask for is allowed and that every officer and reviewer account exists. It reads the new
 contract back and compares it with what you asked for **before** handing the token to it. If a run stops halfway, run
 the same command again: it carries on from what is on the chain. It will not take a token that another contract or
 account already runs.
 
-Run on testnet on 26 December 2026, from new accounts and code the network had not seen:
+Run on testnet on 27 December 2026, from new accounts and code the network had not seen:
 
 | What was done | Result |
 |---|---|
 | `setup` without `--yes` | five steps listed, nothing sent |
-| `setup --yes` | flags set, token run by the rules contract, which reads back what was asked for |
+| `setup --yes` | the freeze flag set and the clawback flag not, token run by the rules contract, which reads back what was asked for |
 | the same command again | nothing sent |
-| again with another `--notice` | refused: the token is already run by the first contract |
-| a holder added afterwards, then `freeze` | frozen completely, and their tokens can be taken back |
+| again with another `--cooldown` | refused: the token is already run by the first contract |
+| a holder added afterwards, then `freeze` | frozen completely |
 | `setup` for a token whose asset contract was made by hand | only the two missing steps were sent |
 
 ## `freeze`: both steps, then a check
@@ -170,8 +172,8 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 
 | Key, read from the environment | Needed for |
 |---|---|
-| `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `clawback`, `submit` |
-| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order, `release` or `clawback` on one computer |
+| `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `submit` |
+| `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order or `release` on one computer |
 | `CASEFREEZE_REVIEWER_KEY` | `decide` |
 | `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, and `freeze` or `submit` if you hold it |
 | `CASEFREEZE_HOLDER_KEY` | `appeal`, and `release-late`, where any account's key will do |
@@ -242,45 +244,6 @@ Run on testnet on 26 December 2026:
 | `decide --reject` | the case closed and the holder could pay again |
 | `decide --reject` on a court order | answer recorded, holder still frozen until two officers released |
 
-## `clawback`: taking tokens back
-
-Two officers can take tokens back from a holder whose case has an order. It cannot be undone, so it shows first:
-
-```sh
-casefreeze clawback --contract C... --case 1 --holder G... --amount 25.5
-casefreeze clawback --contract C... --case 1 --holder G... --amount 25.5 --yes
-```
-
-The first command needs no key and sends nothing. It asks the contract whether this would be allowed now, and shows
-what the holder has, how much of it open offers hold, and what was already taken under the case.
-
-The rules are the contract's, and it refuses:
-
-- a case with no order, or one whose notice period is still running (the message says when it ends),
-- an appeal with no answer yet, unless the order is from a court,
-- more than can be taken. The message says why: the holder has less, open offers hold it until the full revoke, or
-  their trustline is older than the issuer's clawback flag.
-
-**A case that has had tokens taken needs `--another` to take more.** So running a command again after a timeout does
-not take twice. The case stays open afterwards. The contract does not know what the order says: the two officers have
-to match the holder and the amount to it.
-
-Run on testnet on 26 December 2026, on holders with 100 tokens each:
-
-| What was done | Result |
-|---|---|
-| on a case with no order | refused |
-| before the notice period ended | refused, with the time it ends |
-| 95 while open offers held 10 | refused: the full revoke is needed first |
-| without `--yes`, after the full revoke | what would be taken was shown; the holder still had 100 |
-| 25.5 with `--yes` | the holder had 74.5, and the case recorded it |
-| the same command again | refused: already taken, `--another` needed |
-| 1000 with `--another` | refused: the holder had only 74.5 |
-| `prepare-clawback`, `approve` naming another amount | nothing signed |
-| `approve` naming the right one, then `submit` | 40 taken |
-| the used request again, forced with `--another` | refused by the network |
-| while an appeal had no answer | refused; after `decide --uphold`, 10 was taken |
-
 ## A holder that is a contract
 
 A smart wallet or a vault is a contract (`C...`), and `--holder` takes one. It has no trustline and no offers: the
@@ -298,7 +261,7 @@ Run on testnet on 26 December 2026 by `scripts/testnet-holder.sh`, with the
 |---|---|
 | `freeze` with an order | complete at once; the contract could not send or be paid |
 | the contract appeals through its own code | recorded, and `watch` reported it as waiting |
-| `decide --uphold`, then `clawback` | 10 tokens taken from the contract |
+| `decide --uphold` | it stayed frozen |
 | `release` | it could send again |
 
 A smart wallet was tried on 27 December 2026, with the
@@ -354,52 +317,16 @@ casefreeze approve --contract C... --request release.txt --holder G... --sign
 casefreeze submit --contract C... --request release.txt
 ```
 
-So does a clawback. The second officer names both the holder and the amount, from their own reading of the order:
-
-```sh
-casefreeze prepare-clawback --contract C... --officer G... --second G... --case 1 --holder G... --amount 25.5 --out take.txt
-casefreeze approve --contract C... --request take.txt --holder G... --amount 25.5 --sign
-casefreeze submit --contract C... --request take.txt
-```
-
 ## Changing the officers
 
-An officer leaves, loses a key, or a new one joins. You give the whole new list, so everyone who signs sees who will be
-an officer afterwards. Four kinds of people have to agree: the officer who sends it, a second officer, the reviewer and
-**everyone who joins**.
+The officers are fixed for the life of a contract. To change them, move the token to a new contract:
 
-```sh
-# First officer. Needs no key.
-casefreeze prepare-officers --contract C... --officer G... --second G... --officers G...,G...,G... --out change.txt
+1. Close the open cases. The contract does not let the token go while one is open.
+2. Two officers and the reviewer together hand the token back to the issuer, with the contract's `hand_back`. The kit
+   has no command for it yet.
+3. The issuer runs `setup` again with the new officers. That makes a new contract.
 
-# The second officer, the reviewer and each new officer, one after another, each on their own computer with only
-# their own key set. First look, then sign. --officers is what you were told, not what the file says.
-casefreeze approve-officers --contract C... --request change.txt --officers G...,G...,G...
-casefreeze approve-officers --contract C... --request change.txt --officers G...,G...,G... --sign
-
-# First officer, who was sent change.txt back with every signature.
-casefreeze submit-officers --contract C... --request change.txt
-```
-
-- Put your key in `CASEFREEZE_SECOND_KEY`, `CASEFREEZE_REVIEWER_KEY` or `CASEFREEZE_OFFICER_KEY`. Set only one.
-- The file goes round **in turn**. If two people sign separate copies, the kit cannot join them.
-- Signatures are good for about three days. After that, start again with `prepare-officers`.
-- Nothing is signed unless your list matches the file's. Nothing is sent until everyone the contract asks has signed.
-- Appoint at least three officers. With two, one lost key stops every release, clawback and further change.
-- You need this command: the Stellar CLI cannot sign for a new officer, whose address is inside a list.
-
-Run on testnet on 26 December 2026 by `scripts/testnet-officers.sh`, from new accounts, with one officer leaving and
-two joining, and each of the four other signers using only their own key:
-
-| What was done | Result |
-|---|---|
-| a list with one officer | refused before anything was written |
-| `approve-officers` naming other officers, and `submit-officers` before all had signed | nothing changed |
-| a key the change does not ask | refused |
-| four signatures, then `submit-officers` | the contract listed the three new officers |
-| the same file again | refused by the contract |
-| `freeze` by the officer who left | refused |
-| `freeze` by an officer who joined | case opened |
+The old cases stay readable in the old contract. A holder who won an appeal there is not protected in the new one.
 
 ## A spare key for the reviewer
 
@@ -412,7 +339,7 @@ is the reviewer's own identity and `G...` the spare's public key:
 stellar tx new set-options --source reviewer --signer G... --signer-weight 1
 ```
 
-Put the spare's secret key in `CASEFREEZE_REVIEWER_KEY` and `decide` and `approve-officers` work with it. No new flag:
+Put the spare's secret key in `CASEFREEZE_REVIEWER_KEY` and `decide` works with it. No new flag:
 the kit reads from the chain which keys count for the reviewer's account. `setup` says when there is only one.
 
 - **A spare is as powerful as the first key.** Whoever holds it can answer appeals, and can remove the first key.
@@ -431,7 +358,6 @@ Run on testnet on 26 December 2026 by `scripts/testnet-reviewer.sh`:
 | `setup`, and `decide`, with an officer's key listed on the reviewer's account | refused |
 | spare added, first key switched off, then `decide` with the first key or a stranger's | refused |
 | `decide` with the spare | appeal answered, the holder could send again |
-| change of officers, the reviewer signing with the spare | the contract listed the new officers |
 
 ## `watch`: what needs a person
 
@@ -484,7 +410,7 @@ flowchart LR
     W[watch] --> C[chain]
     S[setup] -->|the issuer's key| C
     H[status, appeal, release-late] --> C
-    F[freeze, revoke, confirm, release, decide, clawback, two-computer commands] --> C
+    F[freeze, revoke, confirm, release, decide, two-computer commands] --> C
     C -->|signed calls| R
     C -->|full revoke| L
     C -->|simulated calls| R[rules contract]
@@ -498,8 +424,8 @@ chain/            reads and changes the contract and trustlines through Stellar 
 setup/            what a new deployment still needs, and doing it in order
 account/          the flags of a Stellar account that matter here
 freeze/           the order of a complete freeze, and what to say when half of it fails
-casework/         confirm, release, decide and clawback: the checks before, and a look after. Also what a
-                  holder can see and do
+casework/         confirm, release and decide: the checks before, and a look after. Also what a holder can
+                  see and do
 history/          what was done to the token, whoever did it, from the network's event log
 watch/            the warning rules, and the scan over every case
 contract/         the case rules contract: data and calls
@@ -533,7 +459,6 @@ scripts/testnet-setup.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
-scripts/testnet-clawback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 ```
 
 ## Limits
@@ -542,7 +467,6 @@ scripts/testnet-clawback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
   newest until it has all of the holder's open cases.
 - Reading a case whose storage has been archived is not tested.
 - `setup` uploads whatever contract file you give it. Build it yourself from the source.
-- A holder that is a contract is tested against the stand-in server only, not on testnet.
 - It needs a contract that has the `config` call. Older testnet deployments do not.
 - Keys sit in environment variables. There is no hardware wallet or multisignature support.
 - Between the two steps of a freeze there are a few seconds in which an old offer can still be taken.

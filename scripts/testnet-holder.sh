@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A holder that is a contract, as a smart wallet or a vault is, on testnet with `casefreeze`: freeze,
-# watch, appeal, decide, take back and release. The contract used is the test one in the contracts
+# watch, appeal, decide and release. The contract used is the test one in the contracts
 # repository (contracts/test-holder), which anyone can call. Throwaway keys and test tokens only.
 #
 #   scripts/testnet-holder.sh path/to/casefreeze.wasm path/to/casefreeze-binary path/to/test_holder.wasm
@@ -57,19 +57,12 @@ echo "the answer" >decision.txt
 export CASEFREEZE_REVIEWER_KEY=$(secret reviewer)
 expect 0 "stays frozen" decide --case 1 --holder "$VAULT" --decision decision.txt --uphold
 
-echo "--- two officers take tokens back"
-sleep 45
-keys one two -
-expect 0 "" clawback --case 1 --holder "$VAULT" --amount 10
-holds 50
-expect 0 "" clawback --case 1 --holder "$VAULT" --amount 10 --yes
-holds 40
-
 echo "--- release"
+keys one two -
 expect 0 "can send and receive again" release --case 1 --holder "$VAULT"
 out=$(pays) || die "the released contract could not send: $out"
 echo "ok      the released contract sends again"
-holds 39
+holds 49
 keys - - -
 expect 0 "open: 0, needing attention: 0" watch
 echo "DONE $RULES"
