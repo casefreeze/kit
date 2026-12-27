@@ -31,29 +31,6 @@ func ByAddress(call xdr.InvokeContractArgs, address xdr.ScAddress) xdr.SorobanAu
 	}
 }
 
-// ForRotation asks for approval of a change of officers as the contract does: from the second
-// officer, the reviewer and everyone who is not yet an officer.
-func ForRotation(reviewer string, now ...string) func(xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry {
-	return func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry {
-		if call.FunctionName != "rotate_officers" {
-			return []xdr.SorobanAuthorizationEntry{BySender(call)}
-		}
-		approvals := []xdr.SorobanAuthorizationEntry{
-			BySender(call),
-			ByAddress(call, *call.Args[1].Address),
-			ByAddress(call, *Address(reviewer).Address),
-		}
-		officers, _ := call.Args[2].GetVec()
-		for _, officer := range *officers {
-			address, err := officer.Address.String()
-			if err == nil && !slices.Contains(now, address) {
-				approvals = append(approvals, ByAddress(call, *officer.Address))
-			}
-		}
-		return approvals
-	}
-}
-
 func invocation(call xdr.InvokeContractArgs) xdr.SorobanAuthorizedInvocation {
 	return xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
 		Type:       xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,

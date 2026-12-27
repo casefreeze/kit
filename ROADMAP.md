@@ -13,11 +13,12 @@
       December 2026). No case can be archived yet, as each is kept for 90 days
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
 - [x] 2.9 `appeal`: a holder files their appeal with their own key (27 December 2026)
-- [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
-- [x] 2.11 Change the officers: `prepare-officers`, `approve-officers`, `submit-officers`, each person on their own
-      computer (26 December 2026)
-- [x] 2.12 A spare key on the reviewer's account works for `decide` and `approve-officers`, and `setup` says when
-      there is none (26 December 2026)
+- [x] 2.10 `clawback`: built on 26 December 2026 and **taken out on 27 December 2026**. CaseFreeze is about freezing
+      fairly; taking tokens is a larger power that the rules do not need
+- [x] 2.11 Changing the officers: built on 26 December 2026 and **taken out on 27 December 2026**. Handing the token
+      back and setting up a new contract does the same, with less to trust
+- [x] 2.12 A spare key on the reviewer's account works for `decide`, and `setup` says when there is none (26 December
+      2026)
 - [x] 2.13 The reviewer's time to answer: `setup --answer-time`, and `watch` says when it has passed (27 December 2026)
 - [x] 2.14 Reads what was done to the token, whoever did it, from the network's event log, for the public record
       (27 December 2026)

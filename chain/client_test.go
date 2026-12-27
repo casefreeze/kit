@@ -40,7 +40,7 @@ func TestConfig(t *testing.T) {
 	}
 	if got.Token != fakerpc.Token || got.Reviewer != fakerpc.Reviewer ||
 		!slices.Equal(got.Officers, []string{fakerpc.Officer, fakerpc.Second}) ||
-		got.EmergencyWindow != 90 || got.Cooldown != 180 || got.Notice != 60 {
+		got.EmergencyWindow != 90 || got.Cooldown != 180 || got.AnswerTime != 90 {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -49,7 +49,6 @@ func TestCase(t *testing.T) {
 	fields := fakerpc.Case(fakerpc.Holder)
 	fields["court"] = fakerpc.Bool(true)
 	fields["appeal"] = fakerpc.Hash(3)
-	fields["taken"] = fakerpc.I128(0, 250)
 	fields["appealed_at"] = fakerpc.U64(120)
 	client, _ := reads(t, map[string]xdr.ScVal{"case": fakerpc.Struct(fields)})
 
@@ -58,7 +57,7 @@ func TestCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Holder != fakerpc.Holder || got.OpenedBy != fakerpc.Officer || !got.Court ||
-		got.Taken != 250 || got.OrderedAt != 100 || got.AppealedAt != 120 || got.Ending != contract.Open {
+		got.OrderedAt != 100 || got.AppealedAt != 120 || got.Ending != contract.Open {
 		t.Errorf("got %+v", got)
 	}
 	if got.Reason[0] != 1 || got.Order == nil || got.Order[0] != 2 || got.Appeal == nil || got.Appeal[31] != 3 {
@@ -79,8 +78,6 @@ func TestCaseRefusesWhatItDoesNotUnderstand(t *testing.T) {
 		{"a wrong type", func(f map[string]xdr.ScVal) { f["court"] = fakerpc.U32(1) }, `"court"`},
 		{"a short fingerprint", func(f map[string]xdr.ScVal) { f["reason"] = fakerpc.Void() }, `"reason"`},
 		{"an ending from a newer contract", func(f map[string]xdr.ScVal) { f["ending"] = fakerpc.U32(9) }, "unknown ending"},
-		{"a negative amount", func(f map[string]xdr.ScVal) { f["taken"] = fakerpc.I128(-1, 1) }, `"taken"`},
-		{"an amount too big", func(f map[string]xdr.ScVal) { f["taken"] = fakerpc.I128(0, 1<<63) }, `"taken"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fields := fakerpc.Case(fakerpc.Holder)
@@ -196,6 +193,34 @@ func TestTrustlineNeedsAClassicAssetName(t *testing.T) {
 		})
 		if _, err := client.Trustline(ctx, fakerpc.Holder); err == nil {
 			t.Errorf("a token named %q was accepted", name)
+		}
+	}
+}
+
+func TestBalance(t *testing.T) {
+	client, server := reads(t, map[string]xdr.ScVal{
+		"config":  fakerpc.Struct(fakerpc.Config()),
+		"name":    fakerpc.Text("FAIR:" + fakerpc.Issuer),
+		"balance": fakerpc.I128(0, 90),
+	})
+	if got, err := client.Balance(ctx, fakerpc.Holder); err != nil || got != 0 {
+		t.Errorf("no trustline: %d, %v", got, err)
+	}
+	server.Lines[fakerpc.Holder], server.Balances[fakerpc.Holder] = 1, 100
+	for holder, want := range map[string]int64{fakerpc.Holder: 100, fakerpc.Vault: 90} {
+		if got, err := client.Balance(ctx, holder); err != nil || got != want {
+			t.Errorf("%s: %d, %v", holder, got, err)
+		}
+	}
+}
+
+func TestBalanceRefusesWhatIsNotAnAmount(t *testing.T) {
+	for name, bad := range map[string]xdr.ScVal{
+		"negative": fakerpc.I128(-1, 1), "too big": fakerpc.I128(0, 1<<63), "another type": fakerpc.U64(90),
+	} {
+		client, _ := reads(t, map[string]xdr.ScVal{"config": fakerpc.Struct(fakerpc.Config()), "balance": bad})
+		if got, err := client.Balance(ctx, fakerpc.Vault); err == nil {
+			t.Errorf("%s: %d was accepted", name, got)
 		}
 	}
 }

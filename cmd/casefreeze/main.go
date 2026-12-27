@@ -14,7 +14,7 @@ import (
 const usage = `usage: casefreeze <command> [--rpc URL]
 
 setup    --asset CODE --officers G...,G... --reviewer G... --wasm FILE
-         --emergency-window 72h --cooldown 168h --notice 24h --answer-time 120h [--yes]
+         --emergency-window 72h --cooldown 168h --answer-time 120h [--yes]
          put a new deployment in place; without --yes, only show what would be done
 
 version  say which release this is
@@ -40,36 +40,24 @@ confirm  --case N --holder G... --reason FILE --order FILE [--court]
          a second officer attaches an order, so the freeze no longer runs out
 release  --case N --holder G...
          two officers close a case, on one computer
-clawback --case N --holder G... --amount N [--another] [--yes]
-         two officers take tokens back under an ordered case; without --yes, only show
 decide   --case N --holder G... --decision FILE (--uphold | --reject)
          the reviewer answers an appeal
 
-Two officers on two computers, for an ordered freeze, a release or a clawback:
+Two officers on two computers, for an ordered freeze or a release:
 prepare          --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
 prepare-release  --officer G... --second G... --case N --holder G... --out FILE
-prepare-clawback --officer G... --second G... --case N --holder G... --amount N [--another] --out FILE
                  first officer: write the request; needs no key
-approve          --request FILE (--reason FILE --order FILE | --holder G... [--amount N]) [--sign]
+approve          --request FILE (--reason FILE --order FILE | --holder G...) [--sign]
                  second officer: check it against what you know, then sign
 submit           --request FILE [--another]
                  first officer: send it
 
-Changing the officers, which the reviewer and everyone who joins must also sign:
-prepare-officers --officer G... --second G... --officers G...,G... --out FILE
-                 first officer: write the change; needs no key
-approve-officers --request FILE --officers G...,G... [--sign]
-                 second officer, reviewer and each new officer, in turn: check, then sign
-submit-officers  --request FILE
-                 first officer: send it
-
 Keys are read from the environment:
-  CASEFREEZE_OFFICER_KEY   freeze, confirm, release, clawback, submit
-  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order, release or clawback on one computer
+  CASEFREEZE_OFFICER_KEY   freeze, confirm, release, submit
+  CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order or release on one computer
   CASEFREEZE_REVIEWER_KEY  decide; the reviewer's own key, or a spare one on their account
   CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
   CASEFREEZE_HOLDER_KEY    appeal; and release-late, where any account's key will do
-approve-officers --sign takes the one of the first three keys that is yours, and only one.
 
 Testnet only.
   watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
@@ -103,13 +91,8 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"status":  runStatus,
 		"appeal":  runAppeal,
 
-		"release-late":     runReleaseLate,
-		"clawback":         runClawback,
-		"prepare-release":  runPrepareRelease,
-		"prepare-clawback": runPrepareClawback,
-		"prepare-officers": runPrepareOfficers,
-		"approve-officers": runApproveOfficers,
-		"submit-officers":  runSubmitOfficers,
+		"release-late":    runReleaseLate,
+		"prepare-release": runPrepareRelease,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(errs, usage)

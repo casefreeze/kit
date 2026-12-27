@@ -37,14 +37,14 @@ func (d *Deployer) Account(ctx context.Context, address string) (account.State, 
 	return d.client.Account(ctx, address)
 }
 
-// EnableClawback lets the issuer freeze holders and take tokens back from trustlines made from now on.
-func (d *Deployer) EnableClawback(ctx context.Context) error {
+// AllowFreezing sets the issuer's flag without which nobody can be frozen. Its other flags stay as they are.
+func (d *Deployer) AllowFreezing(ctx context.Context) error {
 	_, sequence, err := d.client.account(ctx, d.Issuer())
 	if err != nil {
 		return err
 	}
 	_, err = d.client.send(ctx, sequence, own(d.issuer), &txnbuild.SetOptions{
-		SetFlags: []txnbuild.AccountFlag{txnbuild.AuthRevocable, txnbuild.AuthClawbackEnabled},
+		SetFlags: []txnbuild.AccountFlag{txnbuild.AuthRevocable},
 	})
 	return err
 }
@@ -182,7 +182,7 @@ func (d *Deployer) deployment(hash [32]byte, config contract.Config) (xdr.Contra
 	pointer := &list
 	args := []xdr.ScVal{
 		token, {Type: xdr.ScValTypeScvVec, Vec: &pointer}, reviewer,
-		u64Val(config.EmergencyWindow), u64Val(config.Cooldown), u64Val(config.Notice), u64Val(config.AnswerTime),
+		u64Val(config.EmergencyWindow), u64Val(config.Cooldown), u64Val(config.AnswerTime),
 	}
 
 	seed := append([]byte{}, hash[:]...)

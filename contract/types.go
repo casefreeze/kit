@@ -14,8 +14,6 @@ type Config struct {
 	EmergencyWindow uint64
 	// Cooldown is how many seconds after the window one officer must wait to freeze again.
 	Cooldown uint64
-	// Notice is how many seconds after an order before tokens can be taken back.
-	Notice uint64
 	// AnswerTime is how many seconds the reviewer has to answer an appeal.
 	AnswerTime uint64
 }
@@ -44,9 +42,6 @@ type Case struct {
 	Court bool
 	// OrderedAt is zero while the case has no order.
 	OrderedAt uint64
-	// Taken is the total taken back, in the token's smallest unit. The contract holds it as i128;
-	// classic Stellar amounts fit in int64.
-	Taken int64
 	// ExpiresAt is zero once the case has an order.
 	ExpiresAt uint64
 	Appeal    *Fingerprint

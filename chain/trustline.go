@@ -27,26 +27,6 @@ func (c *Client) Trustline(ctx context.Context, holder string) (trustline.State,
 	return stateOf(xdr.TrustLineFlags(line.Flags)), nil
 }
 
-// Holding is what the holder has, and how much of it can be taken back.
-func (c *Client) Holding(ctx context.Context, holder string) (trustline.Holding, error) {
-	var none trustline.Holding
-	if strkey.IsValidContractAddress(holder) {
-		return c.contractHolding(ctx, holder)
-	}
-	line, err := c.line(ctx, holder)
-	if err != nil || line == nil {
-		return none, err
-	}
-	held := trustline.Holding{
-		Balance:  int64(line.Balance),
-		Clawback: xdr.TrustLineFlags(line.Flags)&xdr.TrustLineFlagsTrustlineClawbackEnabledFlag != 0,
-	}
-	if v1, ok := line.Ext.GetV1(); ok {
-		held.Offered = int64(v1.Liabilities.Selling)
-	}
-	return held, nil
-}
-
 // TokenCode is the token's asset code.
 func (c *Client) TokenCode(ctx context.Context) (string, error) {
 	code, _, err := c.codeAndIssuer(ctx)
@@ -119,27 +99,33 @@ func (c *Client) contractHolder(ctx context.Context, holder string) (trustline.S
 	return trustline.Revoked, nil
 }
 
-// contractHolding reads a contract's balance from the asset contract. Whether tokens can be taken
-// from it is left to the contract's own answer.
-func (c *Client) contractHolding(ctx context.Context, holder string) (trustline.Holding, error) {
-	var none trustline.Holding
+// Balance is how much of the token the holder has, in its smallest unit.
+func (c *Client) Balance(ctx context.Context, holder string) (int64, error) {
+	if !strkey.IsValidContractAddress(holder) {
+		line, err := c.line(ctx, holder)
+		if err != nil || line == nil {
+			return 0, err
+		}
+		return int64(line.Balance), nil
+	}
+	// The asset contract keeps a contract's balance.
 	config, err := c.Config(ctx)
 	if err != nil {
-		return none, err
+		return 0, err
 	}
 	arg, err := addressVal(holder)
 	if err != nil {
-		return none, err
+		return 0, err
 	}
 	v, err := c.call(ctx, config.Token, "balance", arg)
 	if err != nil {
-		return none, err
+		return 0, err
 	}
 	balance, ok := amountOf(v)
 	if !ok {
-		return none, fmt.Errorf("balance: got %s, want an amount", v.Type)
+		return 0, fmt.Errorf("balance: got %s, want an amount", v.Type)
 	}
-	return trustline.Holding{Balance: balance, Clawback: true}, nil
+	return balance, nil
 }
 
 // tokenAsset is the classic asset behind the token. The asset contract names itself CODE:ISSUER.

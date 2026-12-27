@@ -21,14 +21,14 @@ func settingUp(t *testing.T) (*fakerpc.World, []string, *keypair.Full) {
 	keys(t, nil, nil, issuer)
 	return world, []string{"setup", "--rpc", world.URL, "--asset", "FAIR", "--officers", one.Address() + "," + two.Address(),
 		"--reviewer", reviewer.Address(), "--wasm", wasm,
-		"--emergency-window", "72h", "--cooldown", "168h", "--notice", "24h", "--answer-time", "120h"}, issuer
+		"--emergency-window", "72h", "--cooldown", "168h", "--answer-time", "120h"}, issuer
 }
 
 func TestSetupShowsThenDoes(t *testing.T) {
 	world, args, issuer := settingUp(t)
 	code, out, errs := casefreeze(args...)
 	says(t, code, out, errs, exitComplete, "to do:", "1. let the issuer", "5. hand the token over",
-		"Nothing was changed", "72h0m0s", "Accounts that already trust", "can give the token back")
+		"Nothing was changed", "72h0m0s", "can give the token back")
 	if len(world.Sent) != 0 {
 		t.Fatalf("%d sent without --yes", len(world.Sent))
 	}
@@ -82,9 +82,9 @@ func TestSetupMistakes(t *testing.T) {
 	}{
 		"no key":     {func(t *testing.T, a []string) []string { keys(t, nil, nil, nil); return a }, issuerKey},
 		"no file":    {func(t *testing.T, a []string) []string { return append(a, "--wasm", "no-such") }, "no-such"},
-		"no time":    {func(t *testing.T, a []string) []string { return append(a, "--notice", "0s") }, "usage"},
+		"no time":    {func(t *testing.T, a []string) []string { return append(a, "--cooldown", "0s") }, "usage"},
 		"one flag":   {func(t *testing.T, a []string) []string { return []string{"setup", "--asset", "FAIR"} }, "usage"},
-		"bad time":   {func(t *testing.T, a []string) []string { return append(a, "--notice", "soon") }, "notice"},
+		"bad time":   {func(t *testing.T, a []string) []string { return append(a, "--cooldown", "soon") }, "cooldown"},
 		"spare word": {func(t *testing.T, a []string) []string { return append(a, "now") }, "usage"},
 	} {
 		t.Run(name, func(t *testing.T) {

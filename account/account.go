@@ -4,8 +4,8 @@ package account
 // State is read from the account's ledger entry. All false when there is no such account.
 type State struct {
 	Exists bool
-	// Revocable lets the issuer freeze a holder, and Clawback lets it take tokens back.
-	Revocable, Clawback bool
+	// Revocable lets the issuer freeze a holder.
+	Revocable bool
 	// Immutable means the account's flags can never be changed again.
 	Immutable bool
 	// Keys holds the weight of every key that counts for the account, its own included. A key

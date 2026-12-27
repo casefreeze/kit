@@ -2,7 +2,6 @@ package chain
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -22,8 +21,6 @@ type signer struct {
 // own is a key signing for its own account.
 func own(key *keypair.Full) signer { return signer{key.Address(), key} }
 
-var errNotItsKey = errors.New("that key does not sign for")
-
 // maySign says why the key cannot sign for the account by itself, or nil when it can. An officer's
 // key never signs for another account: one person would then count twice, and the reviewer would
 // not be independent.
@@ -38,7 +35,7 @@ func (c *Client) maySign(ctx context.Context, address string, key *keypair.Full,
 	weight := state.Keys[key.Address()]
 	switch {
 	case weight == 0:
-		return fmt.Errorf("%w %s", errNotItsKey, address)
+		return fmt.Errorf("that key does not sign for %s", address)
 	case key.Address() != address && slices.Contains(officers, key.Address()):
 		return fmt.Errorf("that is an officer's key, and an officer cannot sign for %s", address)
 	case !state.ActsAlone(key.Address()):
@@ -84,7 +81,6 @@ func (c *Client) Account(ctx context.Context, address string) (account.State, er
 	return account.State{
 		Exists:    true,
 		Revocable: flags&xdr.AccountFlagsAuthRevocableFlag != 0,
-		Clawback:  flags&xdr.AccountFlagsAuthClawbackEnabledFlag != 0,
 		Immutable: flags&xdr.AccountFlagsAuthImmutableFlag != 0,
 		Keys:      keys,
 		Needs:     uint32(max(found.Thresholds[1], found.Thresholds[2], 1)),

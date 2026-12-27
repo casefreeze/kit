@@ -112,7 +112,6 @@ func Config() map[string]xdr.ScVal {
 		"reviewer":         Address(Reviewer),
 		"emergency_window": U64(90),
 		"cooldown":         U64(180),
-		"notice":           U64(60),
 		"answer_time":      U64(90),
 	}
 }
@@ -126,7 +125,6 @@ func Case(holder string) map[string]xdr.ScVal {
 		"order":       Hash(2),
 		"court":       Bool(false),
 		"ordered_at":  U64(100),
-		"taken":       I128(0, 0),
 		"expires_at":  U64(0),
 		"appeal":      Void(),
 		"decision":    Void(),

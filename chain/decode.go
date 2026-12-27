@@ -96,19 +96,6 @@ func (r *record) boolean(field string) bool {
 	return b
 }
 
-// amount reads an i128 that is a classic Stellar amount: never negative, and within int64.
-func (r *record) amount(field string) int64 {
-	v, ok := r.get(field)
-	if !ok {
-		return 0
-	}
-	n, ok := amountOf(v)
-	if !ok {
-		r.wrong(field, v, "an amount")
-	}
-	return n
-}
-
 // amountOf is an i128 that is a classic Stellar amount.
 func amountOf(v xdr.ScVal) (int64, bool) {
 	parts, ok := v.GetI128()
@@ -116,11 +103,6 @@ func amountOf(v xdr.ScVal) (int64, bool) {
 		return 0, false
 	}
 	return int64(parts.Lo), true
-}
-
-// amountVal is the i128 of an amount that is not negative.
-func amountVal(n int64) xdr.ScVal {
-	return xdr.ScVal{Type: xdr.ScValTypeScvI128, I128: &xdr.Int128Parts{Lo: xdr.Uint64(n)}}
 }
 
 func (r *record) fingerprint(field string) contract.Fingerprint {
@@ -178,7 +160,6 @@ func decodeConfig(v xdr.ScVal) (contract.Config, error) {
 		Reviewer:        r.address("reviewer"),
 		EmergencyWindow: r.u64("emergency_window"),
 		Cooldown:        r.u64("cooldown"),
-		Notice:          r.u64("notice"),
 		AnswerTime:      r.u64("answer_time"),
 	}
 	if r.err != nil {
@@ -196,7 +177,6 @@ func decodeCase(v xdr.ScVal) (contract.Case, error) {
 		Order:      r.optional("order"),
 		Court:      r.boolean("court"),
 		OrderedAt:  r.u64("ordered_at"),
-		Taken:      r.amount("taken"),
 		ExpiresAt:  r.u64("expires_at"),
 		Appeal:     r.optional("appeal"),
 		Decision:   r.optional("decision"),

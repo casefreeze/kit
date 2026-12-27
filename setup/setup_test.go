@@ -47,10 +47,10 @@ func (s *stand) Issuer() string { return s.issuer }
 func (s *stand) Account(_ context.Context, a string) (account.State, error) {
 	return s.accounts[a], nil
 }
-func (s *stand) EnableClawback(context.Context) error {
-	err := s.run(EnableClawback)
+func (s *stand) AllowFreezing(context.Context) error {
+	err := s.run(AllowFreezing)
 	if err == nil {
-		s.accounts[s.issuer] = account.State{Exists: true, Revocable: true, Clawback: true}
+		s.accounts[s.issuer] = account.State{Exists: true, Revocable: true}
 	}
 	return err
 }
@@ -101,7 +101,7 @@ func fresh() (*stand, Request) {
 	s := &stand{issuer: address(), accounts: map[string]account.State{}, deployed: map[string]bool{}}
 	req := Request{
 		Code: "FAIR", Officers: []string{address(), address()}, Reviewer: address(),
-		EmergencyWindow: 72 * time.Hour, Cooldown: 7 * 24 * time.Hour, Notice: 24 * time.Hour, AnswerTime: 120 * time.Hour,
+		EmergencyWindow: 72 * time.Hour, Cooldown: 7 * 24 * time.Hour, AnswerTime: 120 * time.Hour,
 		Wasm: []byte("\x00asm\x01"),
 	}
 	for _, a := range append([]string{s.issuer, req.Reviewer}, req.Officers...) {
@@ -110,7 +110,7 @@ func fresh() (*stand, Request) {
 	return s, req
 }
 
-var all = []Step{EnableClawback, CreateToken, UploadCode, CreateRules, HandOver}
+var all = []Step{AllowFreezing, CreateToken, UploadCode, CreateRules, HandOver}
 
 func apply(s *stand, req Request) ([]Step, error) {
 	plan, err := Look(ctx, s, req)
@@ -132,10 +132,10 @@ func TestLookChangesNothing(t *testing.T) {
 		t.Errorf("to do %v, done %v", plan.Steps, s.done)
 	}
 	want := contract.Config{Token: token, Officers: slices.Sorted(slices.Values(req.Officers)), Reviewer: req.Reviewer,
-		EmergencyWindow: 259200, Cooldown: 604800, Notice: 86400, AnswerTime: 432000}
+		EmergencyWindow: 259200, Cooldown: 604800, AnswerTime: 432000}
 	got := plan.Config
 	if got.Token != want.Token || got.EmergencyWindow != want.EmergencyWindow || got.Cooldown != want.Cooldown ||
-		got.Notice != want.Notice || got.AnswerTime != want.AnswerTime || !slices.Equal(got.Officers, want.Officers) || got.Reviewer != want.Reviewer {
+		got.AnswerTime != want.AnswerTime || !slices.Equal(got.Officers, want.Officers) || got.Reviewer != want.Reviewer {
 		t.Errorf("setup %+v", got)
 	}
 }
@@ -185,6 +185,18 @@ func TestOfficersInAnotherOrderAreTheSameSetup(t *testing.T) {
 	}
 }
 
+// The issuer may already be able to freeze, and may use other flags. Those are its own business.
+func TestAnIssuerThatCanAlreadyFreezeIsLeftAlone(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		s, req := fresh()
+		s.accounts[s.issuer] = account.State{Exists: true, Revocable: true, Immutable: locked}
+		done, err := apply(s, req)
+		if err != nil || !slices.Equal(done, all[1:]) {
+			t.Errorf("locked %v: did %v, %v", locked, done, err)
+		}
+	}
+}
+
 func TestCodeAlreadyUploadedIsNotSentAgain(t *testing.T) {
 	s, req := fresh()
 	s.uploaded = true
@@ -201,7 +213,6 @@ func TestTheTokenIsNotHandedToAContractThatReadsWrong(t *testing.T) {
 		"reviewer": func(c *contract.Config) { c.Reviewer = "SOMEONE" },
 		"window":   func(c *contract.Config) { c.EmergencyWindow++ },
 		"cooldown": func(c *contract.Config) { c.Cooldown++ },
-		"notice":   func(c *contract.Config) { c.Notice++ },
 		"answer":   func(c *contract.Config) { c.AnswerTime++ },
 	} {
 		s, req := fresh()
@@ -235,7 +246,7 @@ func TestMistakesAreRefused(t *testing.T) {
 		{"a bad officer address", func(_ *stand, r *Request) { r.Officers[1] = "GABC" }, "not an account address"},
 		{"a bad reviewer address", func(_ *stand, r *Request) { r.Reviewer = "" }, "not an account address"},
 		{"a reviewer who is an officer", func(_ *stand, r *Request) { r.Reviewer = r.Officers[0] }, "also be an officer"},
-		{"no time limit", func(_ *stand, r *Request) { r.Notice = 0 }, "notice"},
+		{"no time limit", func(_ *stand, r *Request) { r.Cooldown = 0 }, "cooldown"},
 		{"no answer time", func(_ *stand, r *Request) { r.AnswerTime = 0 }, "answer time"},
 		{"part of a second", func(_ *stand, r *Request) { r.Cooldown = 1500 * time.Millisecond }, "cooldown"},
 		{"a negative time", func(_ *stand, r *Request) { r.EmergencyWindow = -time.Hour }, "emergency window"},

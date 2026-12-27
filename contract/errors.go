@@ -20,10 +20,10 @@ const (
 	ErrAlreadyDecided
 	ErrTooSoon
 	ErrNoOrder
-	ErrNoticeRunning
-	ErrAppealPending
-	ErrTokenRefused
-	ErrBadAmount
+	_ // 15 to 18 belonged to calls the contract no longer has.
+	_
+	_
+	_
 	ErrCasesOpen
 	ErrAlreadyOpen
 	ErrCleared
@@ -45,11 +45,7 @@ var reasons = map[Error]string{
 	ErrNoAppeal:             "there is no appeal to decide",
 	ErrAlreadyDecided:       "the appeal has already been decided",
 	ErrTooSoon:              "one officer froze this holder too recently to do it again alone; a second officer with an order can",
-	ErrNoOrder:              "the case has no order yet: nothing can be taken and the reviewer cannot uphold it",
-	ErrNoticeRunning:        "the notice period is still running",
-	ErrAppealPending:        "the holder's appeal has no answer yet",
-	ErrTokenRefused:         "the token refused to give up the amount",
-	ErrBadAmount:            "the amount must be more than zero",
+	ErrNoOrder:              "the case has no order yet, so the reviewer cannot uphold it",
 	ErrCasesOpen:            "cases are still open",
 	ErrAlreadyOpen:          "the holder already has an open case that is not from a court",
 	ErrCleared:              "the holder's last appeal was accepted or never answered, so for now only a court order can freeze them",

@@ -12,11 +12,10 @@ import (
 	"github.com/casefreeze/kit/chain"
 	"github.com/casefreeze/kit/contract"
 	"github.com/casefreeze/kit/freeze"
-	"github.com/stellar/go-stellar-sdk/amount"
 )
 
-// prepare, prepare-release, prepare-clawback, approve and submit are a call that two officers make
-// from two computers: an ordered freeze, a release or a clawback.
+// prepare, prepare-release, approve and submit are a call that two officers make from two computers:
+// an ordered freeze or a release.
 
 func readApproval(client *chain.Client, path string) (chain.Approval, contract.JointCall, error) {
 	var none chain.Approval
@@ -42,7 +41,7 @@ func describe(ctx context.Context, client *chain.Client, out io.Writer, joint co
 	case contract.OrderedFreeze:
 		court := "no"
 		if call.Court {
-			court = "YES: the reviewer cannot lift it, and an appeal does not delay taking tokens"
+			court = "YES: the reviewer cannot lift it"
 		}
 		fmt.Fprintf(out, "freeze the holder  %s\nfirst officer      %s\nsecond officer     %s\nreason             %x\norder              %x\ncourt order        %s\n",
 			call.Holder, call.Officer, call.Second, call.Reason, call.Order, court)
@@ -53,17 +52,6 @@ func describe(ctx context.Context, client *chain.Client, out io.Writer, joint co
 		}
 		fmt.Fprintf(out, "release case       %d\nabout the holder   %s\nfirst officer      %s\nsecond officer     %s\nreason it was opened %x\n",
 			call.Case, c.Holder, call.Officer, call.Second, c.Reason)
-	case contract.Clawback:
-		c, err := client.Case(ctx, call.Case)
-		if err != nil {
-			return err
-		}
-		code, err := client.TokenCode(ctx)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "take tokens under  case %d\nfrom the holder    %s\namount             %s %s\nfirst officer      %s\nsecond officer     %s\nTaking tokens cannot be undone.\n",
-			call.Case, c.Holder, amount.StringFromInt64(call.Amount), code, call.Officer, call.Second)
 	}
 	return nil
 }
@@ -160,11 +148,8 @@ func runPrepareRelease(ctx context.Context, args []string, out, errs io.Writer) 
 }
 
 // theirCheck is what the second officer compares the request with: their own documents for a
-// freeze, the holder they mean to release for a release, and the holder and amount for a clawback.
-type theirCheck struct {
-	reasonFile, orderFile, holder string
-	amount                        *tokens
-}
+// freeze, and the holder they mean to release for a release.
+type theirCheck struct{ reasonFile, orderFile, holder string }
 
 // matches refuses to go on unless what the second officer holds agrees with the request. It says
 // false, with no error, when what it needs was not given.
@@ -195,18 +180,6 @@ func (mine theirCheck) matches(ctx context.Context, client *chain.Client, out io
 			return false, fmt.Errorf("%w; nothing was signed", err)
 		}
 		fmt.Fprintln(out, "\nThe case is about the holder you named.")
-	case contract.Clawback:
-		if mine.holder == "" || *mine.amount == 0 {
-			return false, nil
-		}
-		if _, err := casework.Find(ctx, client, casework.Target{Case: call.Case, Holder: mine.holder}); err != nil {
-			return false, fmt.Errorf("%w; nothing was signed", err)
-		}
-		if int64(*mine.amount) != call.Amount {
-			return false, fmt.Errorf("this request takes %s, not %s; nothing was signed",
-				amount.StringFromInt64(call.Amount), mine.amount)
-		}
-		fmt.Fprintln(out, "\nThe holder and the amount are the ones you named.")
 	}
 	return true, nil
 }
@@ -217,8 +190,7 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 	var mine theirCheck
 	flags.StringVar(&mine.reasonFile, "reason", "", "freeze: your copy of the document saying why")
 	flags.StringVar(&mine.orderFile, "order", "", "freeze: your copy of the order")
-	flags.StringVar(&mine.holder, "holder", "", "release and clawback: the holder you mean")
-	mine.amount = amountFlag(flags)
+	flags.StringVar(&mine.holder, "holder", "", "release: the holder you mean")
 	sign := flags.Bool("sign", false, "sign it; without this, only show and check")
 	client, ok := target.client(flags, args, errs)
 	if !ok {
@@ -241,7 +213,7 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 		return fail(err)
 	}
 	if !checked {
-		return fail(errors.New("to approve a freeze give --reason and --order; a release, --holder; a clawback, --holder and --amount"))
+		return fail(errors.New("to approve a freeze give --reason and --order; a release, --holder"))
 	}
 	if !*sign {
 		fmt.Fprintf(out, "Nothing was signed. Check the holder above, then run again with --sign and your key in %s.\n", secondKey)
@@ -269,7 +241,7 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 func runSubmit(ctx context.Context, args []string, out, errs io.Writer) int {
 	flags, target := newFlags("submit", errs)
 	requestFile := flags.String("request", "", "approved file from the second officer")
-	another := flags.Bool("another", false, "freeze: open a case although one is already open; clawback: take more")
+	another := flags.Bool("another", false, "freeze: open a case although one is already open")
 	client, ok := target.client(flags, args, errs)
 	if !ok {
 		return exitFailed
@@ -316,17 +288,6 @@ func runSubmit(ctx context.Context, args []string, out, errs io.Writer) int {
 		about := casework.Target{Case: call.Case, Holder: c.Holder}
 		after, err := casework.Release(ctx, client, writer, call.Officer, call.Second, about)
 		return standing(out, errs, target.rules, about, after, err)
-	case contract.Clawback:
-		c, err := client.Case(ctx, call.Case)
-		if err != nil {
-			return fail(err)
-		}
-		code, err := client.TokenCode(ctx)
-		if err != nil {
-			return fail(err)
-		}
-		after, err := casework.Take(ctx, client, writer, c.Holder, call, *another)
-		return taken(out, errs, code, c.Holder, call, after, err)
 	default:
 		return fail(fmt.Errorf("%s is not something this command sends", *requestFile))
 	}

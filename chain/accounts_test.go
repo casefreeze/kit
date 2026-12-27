@@ -1,13 +1,11 @@
 package chain
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/casefreeze/kit/internal/fakerpc"
 	"github.com/stellar/go-stellar-sdk/keypair"
-	"github.com/stellar/go-stellar-sdk/strkey"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
@@ -102,91 +100,5 @@ func TestAnAccountSaysWhichKeysCount(t *testing.T) {
 	none, err := s.client.Account(ctx, keypair.MustRandom().Address())
 	if err != nil || none.Exists || none.AloneKeys() != 0 {
 		t.Errorf("an account that is not there: %+v, %v", none, err)
-	}
-}
-
-// line is the public key a signed line of a change of officers was signed with.
-func line(t *testing.T, f RotationFile, address string) string {
-	t.Helper()
-	for _, approval := range f.approvals {
-		from, err := approval.from()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if from != address || !approval.Signed() {
-			continue
-		}
-		credentials, err := addressCredentials(&approval.entry)
-		if err != nil {
-			t.Fatal(err)
-		}
-		list, _ := credentials.Signature.GetVec()
-		fields, _ := (*list)[0].GetMap()
-		public, _ := (*fields)[0].Val.GetBytes()
-		key, err := strkey.Encode(strkey.VersionByteAccountID, public)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return key
-	}
-	return ""
-}
-
-func TestASpareKeySignsAChangeOfOfficers(t *testing.T) {
-	r := newRotating(t)
-	spare := keypair.MustRandom()
-	r.server.Keys[r.reviewer.Address()] = fakerpc.AccountKeys{Others: map[string]uint32{spare.Address(): 1}}
-
-	file := r.prepare(t)
-	// The key that was switched off is refused at once, not after everyone else has signed.
-	if _, err := r.client.SignRotation(ctx, file, r.reviewer); err == nil || !strings.Contains(err.Error(), "does not sign for") {
-		t.Fatalf("the switched-off key: %v", err)
-	}
-	signed := r.signedBy(t, file, r.two, spare, r.joiner)
-	if len(waiting(t, signed)) != 0 || line(t, signed, r.reviewer.Address()) != spare.Address() {
-		t.Fatal("the spare key did not sign the reviewer's line")
-	}
-	if err := r.send(t, signed); err != nil {
-		t.Fatal(err)
-	}
-	if len(r.server.Sent) != 1 {
-		t.Errorf("%d sent", len(r.server.Sent))
-	}
-}
-
-func TestOneKeyNeverSignsForTwo(t *testing.T) {
-	// A key listed on the reviewer's account still signs only its owner's line.
-	r := newRotating(t)
-	r.server.Keys[r.reviewer.Address()] = fakerpc.AccountKeys{Own: 1, Others: map[string]uint32{
-		r.two.Address(): 1, r.joiner.Address(): 1}}
-	signed := r.signedBy(t, r.prepare(t), r.two, r.joiner)
-	if !slices.Equal(waiting(t, signed), []string{r.reviewer.Address()}) {
-		t.Fatalf("waiting for %v", waiting(t, signed))
-	}
-
-	for _, tt := range []struct {
-		name string
-		set  func(r *rotating, spare *keypair.Full) *keypair.Full
-		want string
-	}{
-		{"an officer who is not asked, as the reviewer", func(r *rotating, _ *keypair.Full) *keypair.Full {
-			r.server.Keys[r.reviewer.Address()] = fakerpc.AccountKeys{Own: 1,
-				Others: map[string]uint32{r.one.Address(): 1}}
-			return r.one
-		}, "officer's key"},
-		{"a spare kept for two people", func(r *rotating, spare *keypair.Full) *keypair.Full {
-			both := fakerpc.AccountKeys{Own: 1, Others: map[string]uint32{spare.Address(): 1}}
-			r.server.Keys[r.reviewer.Address()], r.server.Keys[r.joiner.Address()] = both, both
-			return spare
-		}, "more than one"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			r := newRotating(t)
-			file := r.prepare(t)
-			key := tt.set(r, keypair.MustRandom())
-			if _, err := r.client.SignRotation(ctx, file, key); err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("got %v, want %q", err, tt.want)
-			}
-		})
 	}
 }

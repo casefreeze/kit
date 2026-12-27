@@ -7,11 +7,21 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/casefreeze/kit/chain"
 	"github.com/casefreeze/kit/setup"
 )
+
+// accounts reads a list given as one argument, separated by commas.
+func accounts(list string) []string {
+	var out []string
+	for _, account := range strings.Split(list, ",") {
+		out = append(out, strings.TrimSpace(account))
+	}
+	return out
+}
 
 // setup puts a new deployment in place. Without --yes it only says what it would do.
 func runSetup(ctx context.Context, args []string, out, errs io.Writer) int {
@@ -25,7 +35,6 @@ func runSetup(ctx context.Context, args []string, out, errs io.Writer) int {
 	flags.StringVar(&req.Reviewer, "reviewer", "", "account that answers appeals (G...)")
 	flags.DurationVar(&req.EmergencyWindow, "emergency-window", 0, "how long a freeze lasts without an order, such as 72h")
 	flags.DurationVar(&req.Cooldown, "cooldown", 0, "how long one officer waits to freeze the same holder again")
-	flags.DurationVar(&req.Notice, "notice", 0, "how long after an order before tokens can be taken back")
 	flags.DurationVar(&req.AnswerTime, "answer-time", 0, "how long the reviewer has to answer an appeal, such as 120h")
 	wasmFile := flags.String("wasm", "", "the built rules contract")
 	yes := flags.Bool("yes", false, "do it; without this, only show what would be done")
@@ -33,7 +42,7 @@ func runSetup(ctx context.Context, args []string, out, errs io.Writer) int {
 		return exitFailed
 	}
 	if req.Code == "" || *officers == "" || req.Reviewer == "" || *wasmFile == "" || flags.NArg() > 0 ||
-		req.EmergencyWindow == 0 || req.Cooldown == 0 || req.Notice == 0 || req.AnswerTime == 0 {
+		req.EmergencyWindow == 0 || req.Cooldown == 0 || req.AnswerTime == 0 {
 		fmt.Fprint(errs, usage)
 		return exitFailed
 	}
@@ -84,15 +93,15 @@ func showPlan(out io.Writer, plan setup.Plan) {
 		fmt.Fprintf(out, "officer         %s\n", officer)
 	}
 	fmt.Fprintf(out, "reviewer        %s\n", c.Reviewer)
-	fmt.Fprintf(out, "a freeze without an order lasts    %s\none officer freezes again after    %s more\ntokens can be taken back           %s after an order\nan appeal must be answered in      %s, or anyone can release the holder\n",
-		seconds(c.EmergencyWindow), seconds(c.Cooldown), seconds(c.Notice), seconds(c.AnswerTime))
+	fmt.Fprintf(out, "a freeze without an order lasts    %s\none officer freezes again after    %s more\nan appeal must be answered in      %s, or anyone can release the holder\n",
+		seconds(c.EmergencyWindow), seconds(c.Cooldown), seconds(c.AnswerTime))
 	switch plan.ReviewerKeys {
 	case 0:
 		fmt.Fprintln(out, "\nNo single key of the reviewer's account is enough to sign for it. This kit signs with one key, so it\n"+
 			"could not be used to answer an appeal.")
 	case 1:
-		fmt.Fprintln(out, "\nThe reviewer's account has one key that can sign. If it is lost, no appeal can be answered, the\n"+
-			"officers cannot be changed and the token cannot be handed back. Add a spare key to that account.")
+		fmt.Fprintln(out, "\nThe reviewer's account has one key that can sign. If it is lost, no appeal can be answered\n"+
+			"and the token cannot be handed back. Add a spare key to that account.")
 	}
 	if len(plan.Steps) == 0 {
 		return
@@ -100,9 +109,6 @@ func showPlan(out io.Writer, plan setup.Plan) {
 	fmt.Fprintln(out, "\nto do:")
 	for i, step := range plan.Steps {
 		fmt.Fprintf(out, "  %d. %s\n", i+1, step)
-	}
-	if slices.Contains(plan.Steps, setup.EnableClawback) {
-		fmt.Fprintln(out, "\nAccounts that already trust this token keep no take-back: tokens cannot be taken from them.")
 	}
 	if slices.Contains(plan.Steps, setup.HandOver) {
 		fmt.Fprintln(out, "\nOnce handed over, only two officers and the reviewer together can give the token back,\n"+

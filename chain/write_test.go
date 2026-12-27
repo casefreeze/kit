@@ -22,7 +22,6 @@ func writing(t *testing.T) (one, two *keypair.Full, client *Client, server *fake
 		"freeze":            fakerpc.U64(1),
 		"freeze_with_order": fakerpc.U64(1),
 		"release":           fakerpc.Void(),
-		"clawback":          fakerpc.Void(),
 		"config":            fakerpc.Struct(fakerpc.Config()),
 		"name":              fakerpc.Text("FAIR:" + fakerpc.Issuer),
 	})
@@ -228,7 +227,10 @@ func TestFullRevokeClearsBothFlags(t *testing.T) {
 
 func TestEveryContractErrorHasItsOwnWords(t *testing.T) {
 	seen := map[string]bool{}
-	for code := contract.ErrBadSetup; code <= contract.ErrCasesOpen; code++ {
+	for code := contract.ErrBadSetup; code <= contract.ErrAnswerNotLate; code++ {
+		if code >= 15 && code <= 18 {
+			continue // the contract no longer has these
+		}
 		text := code.Error()
 		if strings.Contains(text, "unknown reason") || seen[strings.Split(text, " (")[0]] {
 			t.Errorf("error %d: %s", code, text)

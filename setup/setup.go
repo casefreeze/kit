@@ -24,7 +24,7 @@ import (
 type Chain interface {
 	Issuer() string
 	Account(ctx context.Context, address string) (account.State, error)
-	EnableClawback(ctx context.Context) error
+	AllowFreezing(ctx context.Context) error
 
 	TokenAddress(code string) (string, error)
 	DeployToken(ctx context.Context, code string) error
@@ -44,8 +44,8 @@ type Request struct {
 	Code     string
 	Officers []string
 	Reviewer string
-	// EmergencyWindow, Cooldown, Notice and AnswerTime are as in contract.Config, in whole seconds.
-	EmergencyWindow, Cooldown, Notice, AnswerTime time.Duration
+	// EmergencyWindow, Cooldown and AnswerTime are as in contract.Config, in whole seconds.
+	EmergencyWindow, Cooldown, AnswerTime time.Duration
 	// Wasm is the built rules contract.
 	Wasm []byte
 }
@@ -54,11 +54,11 @@ type Request struct {
 type Step string
 
 const (
-	EnableClawback Step = "let the issuer freeze holders and take tokens back"
-	CreateToken    Step = "create the token's asset contract"
-	UploadCode     Step = "upload the rules contract's code"
-	CreateRules    Step = "create the rules contract"
-	HandOver       Step = "hand the token over to the rules contract"
+	AllowFreezing Step = "let the issuer freeze holders"
+	CreateToken   Step = "create the token's asset contract"
+	UploadCode    Step = "upload the rules contract's code"
+	CreateRules   Step = "create the rules contract"
+	HandOver      Step = "hand the token over to the rules contract"
 )
 
 // Plan is what a setup would do, worked out from what is on the chain.
@@ -105,8 +105,7 @@ func check(req Request) error {
 		return errors.New("the reviewer cannot also be an officer")
 	}
 	for name, d := range map[string]time.Duration{
-		"emergency window": req.EmergencyWindow, "cooldown": req.Cooldown, "notice": req.Notice,
-		"answer time": req.AnswerTime,
+		"emergency window": req.EmergencyWindow, "cooldown": req.Cooldown, "answer time": req.AnswerTime,
 	} {
 		if d < time.Second || d%time.Second != 0 {
 			return fmt.Errorf("the %s has to be at least one second, in whole seconds", name)
@@ -143,9 +142,8 @@ func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 	if !issuer.Exists {
 		return none, fmt.Errorf("the issuer's account %s does not exist on testnet", plan.Issuer)
 	}
-	flagsSet := issuer.Revocable && issuer.Clawback
-	if !flagsSet && issuer.Immutable {
-		return none, errors.New("the issuer's flags are locked (immutable) without clawback, so this token cannot be used")
+	if !issuer.Revocable && issuer.Immutable {
+		return none, errors.New("the issuer's flags are locked (immutable) and do not let it freeze holders, so this token cannot be used")
 	}
 	// An address typed wrongly is usually one with no account.
 	for _, address := range append(slices.Clone(req.Officers), req.Reviewer) {
@@ -175,7 +173,6 @@ func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 		Token: token, Officers: officers, Reviewer: req.Reviewer,
 		EmergencyWindow: uint64(req.EmergencyWindow / time.Second),
 		Cooldown:        uint64(req.Cooldown / time.Second),
-		Notice:          uint64(req.Notice / time.Second),
 		AnswerTime:      uint64(req.AnswerTime / time.Second),
 	}
 	if plan.Rules, err = chain.RulesAddress(plan.hash, plan.Config); err != nil {
@@ -206,8 +203,8 @@ func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 		return none, err
 	}
 
-	if !flagsSet {
-		plan.Steps = append(plan.Steps, EnableClawback)
+	if !issuer.Revocable {
+		plan.Steps = append(plan.Steps, AllowFreezing)
 	}
 	if !tokenExists {
 		plan.Steps = append(plan.Steps, CreateToken)
@@ -233,8 +230,8 @@ func Apply(ctx context.Context, chain Chain, plan Plan, done func(Step)) error {
 	for _, step := range plan.Steps {
 		var err error
 		switch step {
-		case EnableClawback:
-			err = chain.EnableClawback(ctx)
+		case AllowFreezing:
+			err = chain.AllowFreezing(ctx)
 		case CreateToken:
 			err = chain.DeployToken(ctx, plan.Code)
 		case UploadCode:
@@ -275,7 +272,7 @@ func matches(ctx context.Context, chain Chain, plan Plan) error {
 	}
 	want := plan.Config
 	if got.Token != want.Token || got.Reviewer != want.Reviewer || !slices.Equal(got.Officers, want.Officers) ||
-		got.EmergencyWindow != want.EmergencyWindow || got.Cooldown != want.Cooldown || got.Notice != want.Notice || got.AnswerTime != want.AnswerTime {
+		got.EmergencyWindow != want.EmergencyWindow || got.Cooldown != want.Cooldown || got.AnswerTime != want.AnswerTime {
 		return errors.New("the rules contract is not set up as planned; the token was not handed to it")
 	}
 	return nil

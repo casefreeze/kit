@@ -49,7 +49,7 @@ func TestRecordedConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got.Officers) != 2 || got.Officers[0] != names["officer"] ||
-		got.EmergencyWindow != 60 || got.Cooldown != 120 || got.Notice != 60 {
+		got.EmergencyWindow != 60 || got.Cooldown != 120 {
 		t.Errorf("got %+v", got)
 	}
 }
