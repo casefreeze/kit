@@ -12,7 +12,7 @@ permissions:
 
 env:
   # The contract with the example cases, which each build reads from testnet with no key.
-  CONTRACT: CBCMAMJOST47EOO7QYYRLLVD556P77TOZ7T7PREF25HSPAHT2AK4BRGQ
+  CONTRACT: CBOQX7LFBLGSQEQU7ZUBEXPUMRD4C6RM2F3XBBCYEJRV4ZHWUU7MM5QV
 
 jobs:
   build:
