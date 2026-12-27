@@ -21,6 +21,15 @@ version  say which release this is
 
 Every command below also takes --contract C...
 
+For a holder:
+status   --holder G... [--asset CODE:ISSUER instead of --contract]
+         say whether they are frozen, under which case, and what they can do (needs no key)
+appeal   --case N --appeal FILE
+         ask the reviewer to look at the case, once
+release-late --case N --holder G...
+         lift a freeze whose time ran out: no order came, or no answer to the appeal
+
+For the issuer, its officers and the reviewer:
 watch    say which open cases need a person (needs no key)
 freeze   --holder G... --reason FILE [--order FILE [--court]] [--another]
          open a case, then fully revoke if the issuer's key is given; a second case on a holder
@@ -59,13 +68,13 @@ Keys are read from the environment:
   CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order, release or clawback on one computer
   CASEFREEZE_REVIEWER_KEY  decide; the reviewer's own key, or a spare one on their account
   CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
+  CASEFREEZE_HOLDER_KEY    appeal; and release-late, where any account's key will do
 approve-officers --sign takes the one of the first three keys that is yours, and only one.
 
 Testnet only.
   watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
+  status exit 0 no case is open and the holder can send, 1 anything else, 2 it could not check
   others exit 0 done, 1 done but something is left to do, 2 failed; the message says why
-
-Not built yet: appeal, status.
 `
 
 const (
@@ -91,7 +100,10 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"confirm": runConfirm,
 		"release": runRelease,
 		"decide":  runDecide,
+		"status":  runStatus,
+		"appeal":  runAppeal,
 
+		"release-late":     runReleaseLate,
 		"clawback":         runClawback,
 		"prepare-release":  runPrepareRelease,
 		"prepare-clawback": runPrepareClawback,

@@ -6,14 +6,13 @@
 - [x] 2.1 Issuer setup in one command: `setup`, which shows the steps first (26 December 2026)
 - [x] 2.2 Complete freeze (`freeze`, `revoke`) with a check after (26 December 2026)
 - [x] 2.3 `confirm`, `release` and `decide` (26 December 2026)
-- [ ] 2.4 Status of a holder in plain words, for wallet support
+- [x] 2.4 `status`: how a holder stands, in plain words, from their address and token alone (27 December 2026)
 - [x] 2.5 `watch` reads every case on testnet and says which need a person (26 December 2026)
 - [x] 2.6 Release builds of the command line: v0.1.0, a test release for five kinds of computer (27 December 2026)
 - [~] 2.7 Test `watch` on an archived case and on a holder that is a contract: a contract holder ran on testnet (26
       December 2026). No case can be archived yet, as each is kept for 90 days
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
-- [~] 2.9 `appeal`: the call that files an appeal is in the library (27 December 2026). The command is left for a
-      contributor
+- [x] 2.9 `appeal`: a holder files their appeal with their own key (27 December 2026)
 - [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
 - [x] 2.11 Change the officers: `prepare-officers`, `approve-officers`, `submit-officers`, each person on their own
       computer (26 December 2026)
@@ -21,4 +20,6 @@
       there is none (26 December 2026)
 - [x] 2.13 The reviewer's time to answer: `setup --answer-time`, and `watch` says when it has passed (27 December 2026)
 - [x] 2.14 Reads what was done to the token, whoever did it, from the network's event log, for the public record
+      (27 December 2026)
+- [x] 2.15 `release-late`: anyone lifts a freeze that got no order in time, or whose appeal got no answer in time
       (27 December 2026)

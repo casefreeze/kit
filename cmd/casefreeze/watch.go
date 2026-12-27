@@ -11,9 +11,9 @@ import (
 var meaning = map[watch.Warning]string{
 	watch.Bypassed:      "The holder can send although the case is open, so someone went around the contract.\n      If the case still stands, an officer can apply it again with refreeze.",
 	watch.Incomplete:    "The holder cannot send, but any offers they made earlier can still be taken.\n      The issuer's key has to send a full revoke (casefreeze revoke).",
-	watch.Expired:       "No order arrived in time. The holder stays frozen until someone calls release_expired.",
+	watch.Expired:       "No order arrived in time. The holder stays frozen until someone releases them, which anyone\n      can do (casefreeze release-late).",
 	watch.AppealWaiting: "The holder appealed and the reviewer has not answered.",
-	watch.AnswerOverdue: "The reviewer did not answer in time. Anyone can now release the holder with release_unanswered.",
+	watch.AnswerOverdue: "The reviewer did not answer in time. Anyone can now release the holder\n      (casefreeze release-late).",
 }
 
 func runWatch(ctx context.Context, args []string, out, errs io.Writer) int {

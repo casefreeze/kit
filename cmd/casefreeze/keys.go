@@ -16,6 +16,7 @@ const (
 	secondKey   = "CASEFREEZE_SECOND_KEY"
 	issuerKey   = "CASEFREEZE_ISSUER_KEY"
 	reviewerKey = "CASEFREEZE_REVIEWER_KEY"
+	holderKey   = "CASEFREEZE_HOLDER_KEY"
 )
 
 // keyFrom reads a secret key, or nil when the variable is empty. Its errors never repeat what was
