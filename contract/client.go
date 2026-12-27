@@ -106,6 +106,11 @@ type Decider interface {
 	Decide(ctx context.Context, id uint64, upheld bool, decision Fingerprint) error
 }
 
+// Appealer asks the reviewer to look at a case, as its holder.
+type Appealer interface {
+	Appeal(ctx context.Context, id uint64, appeal Fingerprint) error
+}
+
 // Freezer opens cases. It returns the new case's number.
 type Freezer interface {
 	Freeze(ctx context.Context, officer, holder string, reason Fingerprint) (uint64, error)
@@ -114,7 +119,7 @@ type Freezer interface {
 
 // Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
 // by whoever builds the client, so this package never holds a key. Freezer, Confirmer, Releaser,
-// Taker, Decider and Rotator are implemented.
+// Taker, Decider, Rotator and Appealer are implemented.
 type Writer interface {
 	Freezer
 	Confirmer
@@ -122,6 +127,7 @@ type Writer interface {
 	Decider
 	Taker
 	Rotator
+	Appealer
 	ReleaseExpired(ctx context.Context, id uint64) error
 	Withdraw(ctx context.Context, officer string, id uint64) error
 	KeepAlive(ctx context.Context, id uint64) error
@@ -129,5 +135,4 @@ type Writer interface {
 	Refreeze(ctx context.Context, officer string, id uint64) error
 	// HandBack needs two officers and the reviewer, and no open case.
 	HandBack(ctx context.Context, officer, second, newAdmin string) error
-	Appeal(ctx context.Context, id uint64, appeal Fingerprint) error
 }

@@ -12,7 +12,8 @@
 - [~] 2.7 Test `watch` on an archived case and on a holder that is a contract: a contract holder ran on testnet (26
       December 2026). No case can be archived yet, as each is kept for 90 days
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)
-- [ ] 2.9 `appeal` (planned issue for a contributor)
+- [~] 2.9 `appeal`: the call that files an appeal is in the library (27 December 2026). The command is left for a
+      contributor
 - [x] 2.10 `clawback`: two officers take tokens back, on one computer or two (26 December 2026)
 - [x] 2.11 Change the officers: `prepare-officers`, `approve-officers`, `submit-officers`, each person on their own
       computer (26 December 2026)

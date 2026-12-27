@@ -41,6 +41,7 @@ var (
 	_ contract.Taker     = (*Writer)(nil)
 	_ contract.Decider   = (*Writer)(nil)
 	_ contract.Rotator   = (*Writer)(nil)
+	_ contract.Appealer  = (*Writer)(nil)
 )
 
 // Writer returns a writer that can sign for these keys.
@@ -106,6 +107,20 @@ func (w *Writer) Clawback(ctx context.Context, officer, second string, id uint64
 		return contract.ErrSecondOfficerNeeded
 	}
 	_, err := w.joint(ctx, contract.Clawback{Officer: officer, Second: second, Case: id, Amount: amount})
+	return err
+}
+
+// Appeal asks the reviewer to look at a case. It is signed with the holder's own key, so the holder
+// has to be an account: a holder that is a contract approves in its own way.
+func (w *Writer) Appeal(ctx context.Context, id uint64, appeal contract.Fingerprint) error {
+	opened, err := w.client.Case(ctx, id)
+	if err != nil {
+		return err
+	}
+	if _, err := w.key(opened.Holder); err != nil {
+		return fmt.Errorf("only the holder can appeal: %w", err)
+	}
+	_, err = w.invoke(ctx, opened.Holder, w.signHere(), "appeal", u64Val(id), bytesVal(appeal[:]))
 	return err
 }
 
