@@ -8,7 +8,7 @@
 - [x] 2.3 `confirm`, `release` and `decide` (26 December 2026)
 - [ ] 2.4 Status of a holder in plain words, for wallet support
 - [x] 2.5 `watch` reads every case on testnet and says which need a person (26 December 2026)
-- [ ] 2.6 Release builds of the command line (needs the owner's yes)
+- [x] 2.6 Release builds of the command line: v0.1.0, a test release for five kinds of computer (27 December 2026)
 - [~] 2.7 Test `watch` on an archived case and on a holder that is a contract: a contract holder ran on testnet (26
       December 2026). No case can be archived yet, as each is kept for 90 days
 - [x] 2.8 Two officers on two computers: `prepare`, `approve`, `submit` (26 December 2026)

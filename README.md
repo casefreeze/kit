@@ -11,6 +11,25 @@ asset contract leaves the holder's sell offers open until the issuer also sends 
 stays until somebody lifts it. An appeal waits until the reviewer answers. An issuer using its own key to go around
 the rules goes unnoticed unless somebody looks.
 
+## Get it
+
+**[Download v0.1.0](https://github.com/casefreeze/kit/releases/tag/v0.1.0)**, a test release for Windows, macOS and
+Linux. No Go needed: unpack the file for your computer and run `casefreeze` from a terminal.
+
+```sh
+tar -xzf casefreeze_linux_amd64.tar.gz
+./casefreeze_linux_amd64/casefreeze version
+```
+
+On Windows, unzip `casefreeze_windows_amd64.zip` and run `casefreeze.exe`. The programs are not signed, so Windows or
+macOS may warn first. `SHA256SUMS` on the release page lists what each file should be.
+
+With Go 1.26 or newer, this does the same:
+
+```sh
+go install github.com/casefreeze/kit/cmd/casefreeze@v0.1.0
+```
+
 ## `setup`: one command for the issuer
 
 Putting a token under CaseFreeze takes five transactions from the issuer. `setup` works out which of them are still
@@ -78,7 +97,7 @@ casefreeze freeze --contract C... --holder G... --reason reason.pdf --order orde
 casefreeze revoke --contract C... --holder G...
 ```
 
-`casefreeze` above is `go run ./cmd/casefreeze`. The documents never leave your machine: only their SHA-256
+`casefreeze` is the [released program](#get-it), or `go run ./cmd/casefreeze` from this folder. The documents never leave your machine: only their SHA-256
 fingerprints go on chain, so keep the files. An `--order` needs two officers and makes a case that does not run out.
 
 | Key, read from the environment | Needed for |
