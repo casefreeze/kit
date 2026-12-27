@@ -31,6 +31,19 @@ func ByAddress(call xdr.InvokeContractArgs, address xdr.ScAddress) xdr.SorobanAu
 	}
 }
 
+// ForHandBack is who approves a hand-back: the officer who sends it, the second and the reviewer. Any
+// other call needs only the sender.
+func ForHandBack(reviewer string) func(xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry {
+	return func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry {
+		if call.FunctionName != "hand_back" {
+			return []xdr.SorobanAuthorizationEntry{BySender(call)}
+		}
+		return []xdr.SorobanAuthorizationEntry{
+			BySender(call), ByAddress(call, *call.Args[1].Address), ByAddress(call, *Address(reviewer).Address),
+		}
+	}
+}
+
 func invocation(call xdr.InvokeContractArgs) xdr.SorobanAuthorizedInvocation {
 	return xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
 		Type:       xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,

@@ -27,7 +27,7 @@ const (
 type Writer struct {
 	client *Client
 	keys   map[string]*keypair.Full
-	// given is the second officer's approval, signed elsewhere.
+	// given is what the others signed elsewhere.
 	given *Approval
 }
 
@@ -41,6 +41,7 @@ var (
 	_ contract.Decider      = (*Writer)(nil)
 	_ contract.Appealer     = (*Writer)(nil)
 	_ contract.LateReleaser = (*Writer)(nil)
+	_ contract.HanderBack   = (*Writer)(nil)
 )
 
 // Writer returns a writer that can sign for these keys.
@@ -97,6 +98,23 @@ func (w *Writer) Release(ctx context.Context, officer, second string, id uint64)
 		return contract.ErrSecondOfficerNeeded
 	}
 	_, err := w.joint(ctx, contract.Release{Officer: officer, Second: second, Case: id})
+	return err
+}
+
+// HandBack gives the token back to its issuer. The second officer and the reviewer sign, as for
+// FreezeWithOrder.
+func (w *Writer) HandBack(ctx context.Context, officer, second string) error {
+	if officer == second {
+		return contract.ErrSecondOfficerNeeded
+	}
+	issuer, err := w.client.Issuer(ctx)
+	if err != nil {
+		return err
+	}
+	if err := w.client.canTakeBack(ctx, issuer); err != nil {
+		return err
+	}
+	_, err = w.joint(ctx, contract.HandBack{Officer: officer, Second: second, Issuer: issuer})
 	return err
 }
 
@@ -158,18 +176,21 @@ func (w *Writer) keyFor(ctx context.Context, address string, officers []string) 
 	return nil, err
 }
 
-// joint makes a call that two officers have to agree to.
+// joint makes a call that others have to agree to.
 func (w *Writer) joint(ctx context.Context, call contract.JointCall) (protocol.GetTransactionResponse, error) {
 	function, args, err := jointArgs(call)
 	if err != nil {
 		return protocol.GetTransactionResponse{}, err
 	}
-	first, second := call.Officers()
-	approve := w.signHere(second)
+	first, _ := call.Officers()
 	if w.given != nil {
-		approve = w.useGiven(*w.given)
+		return w.invoke(ctx, first, w.useGiven(*w.given), function, args...)
 	}
-	return w.invoke(ctx, first, approve, function, args...)
+	approvers, err := w.client.approvers(ctx, call)
+	if err != nil {
+		return protocol.GetTransactionResponse{}, err
+	}
+	return w.invoke(ctx, first, w.signHere(approvers...), function, args...)
 }
 
 func (w *Writer) key(address string) (*keypair.Full, error) {
@@ -298,7 +319,7 @@ func (c *Client) simulateOp(ctx context.Context, target, source string, sequence
 		return none, fmt.Errorf("%s: asking the RPC server: %w", function, err)
 	}
 	if resp.Error != "" {
-		return none, c.refusal(target, function, resp.Error)
+		return none, c.refusal(ctx, target, function, resp.Error)
 	}
 	return resp, nil
 }

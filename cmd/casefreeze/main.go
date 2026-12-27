@@ -43,19 +43,22 @@ release  --case N --holder G...
 decide   --case N --holder G... --decision FILE (--uphold | --reject)
          the reviewer answers an appeal
 
-Two officers on two computers, for an ordered freeze or a release:
+Each on their own computer, for an ordered freeze, a release, or giving the token back to its issuer:
 prepare          --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
 prepare-release  --officer G... --second G... --case N --holder G... --out FILE
-                 first officer: write the request; needs no key
-approve          --request FILE (--reason FILE --order FILE | --holder G...) [--sign]
-                 second officer: check it against what you know, then sign
+prepare-hand-back --officer G... --second G... --out FILE
+                 first officer: write the request; needs no key. A hand-back needs every case closed
+approve          --request FILE (--reason FILE --order FILE | --holder G... | --asset CODE:ISSUER) [--sign]
+                 second officer, and for a hand-back the reviewer too: check it against what you know,
+                 then sign
 submit           --request FILE [--another]
                  first officer: send it
 
 Keys are read from the environment:
   CASEFREEZE_OFFICER_KEY   freeze, confirm, release, submit
   CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order or release on one computer
-  CASEFREEZE_REVIEWER_KEY  decide; the reviewer's own key, or a spare one on their account
+  CASEFREEZE_REVIEWER_KEY  decide, and approve --sign for a hand-back; the reviewer's own key, or a
+                           spare one on their account
   CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
   CASEFREEZE_HOLDER_KEY    appeal; and release-late, where any account's key will do
 
@@ -91,8 +94,9 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"status":  runStatus,
 		"appeal":  runAppeal,
 
-		"release-late":    runReleaseLate,
-		"prepare-release": runPrepareRelease,
+		"release-late":      runReleaseLate,
+		"prepare-release":   runPrepareRelease,
+		"prepare-hand-back": runPrepareHandBack,
 	}
 	if len(args) == 0 {
 		fmt.Fprint(errs, usage)

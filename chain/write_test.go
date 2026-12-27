@@ -246,10 +246,10 @@ func TestEveryContractErrorHasItsOwnWords(t *testing.T) {
 func TestTheTokensErrorsAreNotReadAsTheContracts(t *testing.T) {
 	client, _ := reads(t, nil)
 	message := "HostError: Error(Contract, #13)"
-	if err := client.refusal(fakerpc.Rules, "freeze", message); !errors.Is(err, contract.ErrTooSoon) {
+	if err := client.refusal(ctx, fakerpc.Rules, "freeze", message); !errors.Is(err, contract.ErrTooSoon) {
 		t.Errorf("from the rules contract: %v", err)
 	}
-	if err := client.refusal(fakerpc.Token, "authorized", message); errors.Is(err, contract.ErrTooSoon) {
+	if err := client.refusal(ctx, fakerpc.Token, "authorized", message); errors.Is(err, contract.ErrTooSoon) {
 		t.Errorf("from the token: %v", err)
 	}
 }

@@ -7,17 +7,20 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/casefreeze/kit/casework"
 	"github.com/casefreeze/kit/chain"
 	"github.com/casefreeze/kit/contract"
 	"github.com/casefreeze/kit/freeze"
+	"github.com/stellar/go-stellar-sdk/keypair"
 )
 
-// prepare, prepare-release, approve and submit are a call that two officers make from two computers:
-// an ordered freeze or a release.
+// prepare, prepare-release, prepare-hand-back, approve and submit are a call that several people make
+// from their own computers: an ordered freeze or a release by two officers, or a hand-back by two
+// officers and the reviewer.
 
-func readApproval(client *chain.Client, path string) (chain.Approval, contract.JointCall, error) {
+func readApproval(ctx context.Context, client *chain.Client, path string) (chain.Approval, contract.JointCall, error) {
 	var none chain.Approval
 	text, err := os.ReadFile(path)
 	if err != nil {
@@ -27,7 +30,7 @@ func readApproval(client *chain.Client, path string) (chain.Approval, contract.J
 	if err != nil {
 		return none, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	asked, err := client.Inspect(approval)
+	asked, err := client.Inspect(ctx, approval)
 	if err != nil {
 		return none, nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -52,11 +55,13 @@ func describe(ctx context.Context, client *chain.Client, out io.Writer, joint co
 		}
 		fmt.Fprintf(out, "release case       %d\nabout the holder   %s\nfirst officer      %s\nsecond officer     %s\nreason it was opened %x\n",
 			call.Case, c.Holder, call.Officer, call.Second, c.Reason)
+	case contract.HandBack:
+		return describeHandBack(ctx, client, out, call)
 	}
 	return nil
 }
 
-// writeRequest asks the contract about the call and writes what the second officer has to sign.
+// writeRequest asks the contract about the call and writes what the others have to sign.
 func writeRequest(ctx context.Context, client *chain.Client, out io.Writer, joint contract.JointCall, path string) error {
 	approval, err := client.PrepareApproval(ctx, joint)
 	if err != nil {
@@ -147,11 +152,11 @@ func runPrepareRelease(ctx context.Context, args []string, out, errs io.Writer) 
 	return exitComplete
 }
 
-// theirCheck is what the second officer compares the request with: their own documents for a
-// freeze, and the holder they mean to release for a release.
-type theirCheck struct{ reasonFile, orderFile, holder string }
+// theirCheck is what the person who signs compares the request with: their own documents for a
+// freeze, the holder they mean to release for a release, and the token for a hand-back.
+type theirCheck struct{ reasonFile, orderFile, holder, asset string }
 
-// matches refuses to go on unless what the second officer holds agrees with the request. It says
+// matches refuses to go on unless what the signer holds agrees with the request. It says
 // false, with no error, when what it needs was not given.
 func (mine theirCheck) matches(ctx context.Context, client *chain.Client, out io.Writer, joint contract.JointCall) (bool, error) {
 	switch call := joint.(type) {
@@ -180,6 +185,18 @@ func (mine theirCheck) matches(ctx context.Context, client *chain.Client, out io
 			return false, fmt.Errorf("%w; nothing was signed", err)
 		}
 		fmt.Fprintln(out, "\nThe case is about the holder you named.")
+	case contract.HandBack:
+		if mine.asset == "" {
+			return false, nil
+		}
+		token, err := client.TokenName(ctx)
+		if err != nil {
+			return false, err
+		}
+		if mine.asset != token {
+			return false, fmt.Errorf("this is about the token %s, not the one you named; nothing was signed", token)
+		}
+		fmt.Fprintln(out, "\nThis is the token you named.")
 	}
 	return true, nil
 }
@@ -191,6 +208,7 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 	flags.StringVar(&mine.reasonFile, "reason", "", "freeze: your copy of the document saying why")
 	flags.StringVar(&mine.orderFile, "order", "", "freeze: your copy of the order")
 	flags.StringVar(&mine.holder, "holder", "", "release: the holder you mean")
+	flags.StringVar(&mine.asset, "asset", "", "hand-back: the token you mean (CODE:ISSUER)")
 	sign := flags.Bool("sign", false, "sign it; without this, only show and check")
 	client, ok := target.client(flags, args, errs)
 	if !ok {
@@ -201,7 +219,7 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 		fmt.Fprint(errs, usage)
 		return exitFailed
 	}
-	approval, asked, err := readApproval(client, *requestFile)
+	approval, asked, err := readApproval(ctx, client, *requestFile)
 	if err != nil {
 		return fail(err)
 	}
@@ -213,13 +231,23 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 		return fail(err)
 	}
 	if !checked {
-		return fail(errors.New("to approve a freeze give --reason and --order; a release, --holder"))
+		return fail(errors.New("to approve a freeze give --reason and --order; a release, --holder; a hand-back, --asset"))
 	}
+	_, back := asked.(contract.HandBack)
 	if !*sign {
-		fmt.Fprintf(out, "Nothing was signed. Check the holder above, then run again with --sign and your key in %s.\n", secondKey)
+		if back {
+			fmt.Fprintf(out, "Nothing was signed. Run again with --sign and your key, in %s if you are the second officer\nor %s if you are the reviewer.\n", secondKey, reviewerKey)
+		} else {
+			fmt.Fprintf(out, "Nothing was signed. Check the holder above, then run again with --sign and your key in %s.\n", secondKey)
+		}
 		return exitComplete
 	}
-	key, err := needKey(secondKey, "the second officer's")
+	var key *keypair.Full
+	if back {
+		key, err = handBackKey()
+	} else {
+		key, err = needKey(secondKey, "the second officer's")
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -234,13 +262,26 @@ func runApprove(ctx context.Context, args []string, out, errs io.Writer) int {
 	if err := os.WriteFile(*requestFile, []byte(text+"\n"), 0o644); err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(out, "Signed, and good for about a day. Send %s back to the first officer.\n", *requestFile)
+	if !back {
+		fmt.Fprintf(out, "Signed, and good for about a day. Send %s back to the first officer.\n", *requestFile)
+		return exitComplete
+	}
+	waiting, err := signed.Waiting()
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintln(out, "Signed, and good for about three days.")
+	if len(waiting) > 0 {
+		fmt.Fprintf(out, "Send %s on to %s, who has not signed yet.\n", *requestFile, strings.Join(waiting, " and "))
+		return exitComplete
+	}
+	fmt.Fprintf(out, "Everyone has signed. Send %s to the first officer, who runs submit.\n", *requestFile)
 	return exitComplete
 }
 
 func runSubmit(ctx context.Context, args []string, out, errs io.Writer) int {
 	flags, target := newFlags("submit", errs)
-	requestFile := flags.String("request", "", "approved file from the second officer")
+	requestFile := flags.String("request", "", "file that the others have signed")
 	another := flags.Bool("another", false, "freeze: open a case although one is already open")
 	client, ok := target.client(flags, args, errs)
 	if !ok {
@@ -251,12 +292,16 @@ func runSubmit(ctx context.Context, args []string, out, errs io.Writer) int {
 		fmt.Fprint(errs, usage)
 		return exitFailed
 	}
-	approval, asked, err := readApproval(client, *requestFile)
+	approval, asked, err := readApproval(ctx, client, *requestFile)
 	if err != nil {
 		return fail(err)
 	}
-	if !approval.Signed() {
-		return fail(errors.New("the second officer has not signed this yet"))
+	waiting, err := approval.Waiting()
+	if err != nil {
+		return fail(err)
+	}
+	if len(waiting) > 0 {
+		return fail(fmt.Errorf("%s has not signed this yet", strings.Join(waiting, " and ")))
 	}
 	first, _ := asked.Officers()
 	officer, err := keyFrom(officerKey)
@@ -288,6 +333,8 @@ func runSubmit(ctx context.Context, args []string, out, errs io.Writer) int {
 		about := casework.Target{Case: call.Case, Holder: c.Holder}
 		after, err := casework.Release(ctx, client, writer, call.Officer, call.Second, about)
 		return standing(out, errs, target.rules, about, after, err)
+	case contract.HandBack:
+		return sendHandBack(ctx, client, writer, call, out, errs)
 	default:
 		return fail(fmt.Errorf("%s is not something this command sends", *requestFile))
 	}

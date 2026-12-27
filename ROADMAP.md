@@ -24,3 +24,5 @@
       (27 December 2026)
 - [x] 2.15 `release-late`: anyone lifts a freeze that got no order in time, or whose appeal got no answer in time
       (27 December 2026)
+- [x] 2.16 `prepare-hand-back`: two officers and the reviewer give the token back to its issuer, each on their own
+      computer. With `setup` it is how officers are changed (27 December 2026)

@@ -2,6 +2,7 @@ package chain
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,6 +47,21 @@ func roundTrip(t *testing.T, a Approval) Approval {
 	return back
 }
 
+// waiting is who has still to sign.
+func waiting(t *testing.T, a Approval) []string {
+	t.Helper()
+	people, err := a.Waiting()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return people
+}
+
+// only is an approval with one entry.
+func only(entry xdr.SorobanAuthorizationEntry) Approval {
+	return Approval{[]xdr.SorobanAuthorizationEntry{entry}}
+}
+
 func send(client *Client, one *keypair.Full, a Approval, f contract.OrderedFreeze) (uint64, error) {
 	return client.Writer(one).WithApproval(a).
 		FreezeWithOrder(ctx, f.Officer, f.Second, f.Holder, f.Reason, f.Order, f.Court)
@@ -68,10 +84,10 @@ func TestTwoOfficersOnTwoComputers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if prepared.Signed() {
-			t.Fatal("a prepared approval is already signed")
+		if got := waiting(t, prepared); !slices.Equal(got, []string{two.Address()}) {
+			t.Fatalf("a prepared approval waits for %v", got)
 		}
-		asked, err := client.Inspect(roundTrip(t, prepared))
+		asked, err := client.Inspect(ctx, roundTrip(t, prepared))
 		if err != nil || asked != freeze {
 			t.Fatalf("got %+v, %v", asked, err)
 		}
@@ -79,7 +95,7 @@ func TestTwoOfficersOnTwoComputers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !approval.Signed() || prepared.Signed() {
+		if len(waiting(t, approval)) != 0 || len(waiting(t, prepared)) != 1 {
 			t.Error("signing should return a signed copy and leave the original")
 		}
 		// The first officer's computer has no key for the second.
@@ -120,7 +136,7 @@ func TestInspectRefusesWhatIsNotThisFreeze(t *testing.T) {
 		call := good
 		call.Args = append(xdr.ScVec{}, good.Args...)
 		f(&call)
-		return Approval{fakerpc.ByAddress(call, second)}
+		return only(fakerpc.ByAddress(call, second))
 	}
 	under := fakerpc.ByAddress(good, second)
 	under.RootInvocation.SubInvocations = []xdr.SorobanAuthorizedInvocation{under.RootInvocation}
@@ -133,16 +149,19 @@ func TestInspectRefusesWhatIsNotThisFreeze(t *testing.T) {
 		{"another contract", change(func(c *xdr.InvokeContractArgs) {
 			c.ContractAddress = *fakerpc.Address(fakerpc.Token).Address
 		}), "another contract"},
-		{"another call", change(func(c *xdr.InvokeContractArgs) { c.FunctionName = "hand_back" }), "not a call two officers approve"},
+		{"another call", change(func(c *xdr.InvokeContractArgs) { c.FunctionName = "refreeze" }), "not a call two officers approve"},
 		{"too few arguments", change(func(c *xdr.InvokeContractArgs) { c.Args = c.Args[:5] }), "not a call two officers approve"},
-		{"something underneath", Approval{under}, "more than one call"},
-		{"asked of someone else", Approval{fakerpc.ByAddress(good, *fakerpc.Address(fakerpc.Reviewer).Address)}, "second officer"},
+		{"something underneath", only(under), "more than one call"},
+		{"asked of someone else", only(fakerpc.ByAddress(good, *fakerpc.Address(fakerpc.Reviewer).Address)), "second officer"},
+		{"asked of someone else too", Approval{[]xdr.SorobanAuthorizationEntry{fakerpc.ByAddress(good, second),
+			fakerpc.ByAddress(good, *fakerpc.Address(fakerpc.Reviewer).Address)}}, "exactly the people"},
+		{"nothing in it", Approval{}, "not an approval"},
 		{"no fingerprint", change(func(c *xdr.InvokeContractArgs) { c.Args[3] = fakerpc.Void() }), "fingerprint"},
 		{"no court mark", change(func(c *xdr.InvokeContractArgs) { c.Args[5] = fakerpc.Void() }), "court mark"},
 		{"no holder", change(func(c *xdr.InvokeContractArgs) { c.Args[2] = fakerpc.Void() }), "malformed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := client.Inspect(tt.a); err == nil || !strings.Contains(err.Error(), tt.want) {
+			if _, err := client.Inspect(ctx, tt.a); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("got %v, want %q", err, tt.want)
 			}
 			if _, err := client.SignApproval(ctx, tt.a, two); err == nil {
@@ -210,7 +229,7 @@ func TestAnApprovalOnlyWorksForItsOwnFreeze(t *testing.T) {
 		}, "not signed"},
 		{"run out", func(t *testing.T, one, two *keypair.Full, f contract.OrderedFreeze, client *Client, _ *fakerpc.Server) error {
 			a := signed(t, client, f, two)
-			a.entry.Credentials.Address.SignatureExpirationLedger = 1
+			a.entries[0].Credentials.Address.SignatureExpirationLedger = 1
 			_, err := send(client, one, a, f)
 			return err
 		}, "run out"},
@@ -223,7 +242,7 @@ func TestAnApprovalOnlyWorksForItsOwnFreeze(t *testing.T) {
 		{"changed after signing", func(t *testing.T, one, two *keypair.Full, f contract.OrderedFreeze, client *Client, _ *fakerpc.Server) error {
 			a := signed(t, client, f, two)
 			// The file is edited to name another holder, and sent as edited.
-			a.entry.RootInvocation.Function.ContractFn.Args[2] = fakerpc.Address(fakerpc.Reviewer)
+			a.entries[0].RootInvocation.Function.ContractFn.Args[2] = fakerpc.Address(fakerpc.Reviewer)
 			f.Holder = fakerpc.Reviewer
 			_, err := send(client, one, a, f)
 			return err
@@ -276,7 +295,7 @@ func TestReleaseSignedOnTwoComputers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked, err := client.Inspect(roundTrip(t, prepared))
+	asked, err := client.Inspect(ctx, roundTrip(t, prepared))
 	if err != nil || asked != contract.JointCall(release) {
 		t.Fatalf("got %+v, %v", asked, err)
 	}
@@ -301,8 +320,8 @@ func TestInspectRefusesAReleaseWithNoCaseNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := Approval{fakerpc.ByAddress(call, *fakerpc.Address(two.Address()).Address)}
-	if _, err := client.Inspect(a); err == nil || !strings.Contains(err.Error(), "case number") {
+	a := only(fakerpc.ByAddress(call, *fakerpc.Address(two.Address()).Address))
+	if _, err := client.Inspect(ctx, a); err == nil || !strings.Contains(err.Error(), "case number") {
 		t.Errorf("got %v", err)
 	}
 }

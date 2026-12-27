@@ -14,6 +14,15 @@ func (c *Client) Issuer(ctx context.Context) (string, error) {
 	return issuer, err
 }
 
+// TokenName is the token as CODE:ISSUER.
+func (c *Client) TokenName(ctx context.Context) (string, error) {
+	code, issuer, err := c.codeAndIssuer(ctx)
+	if err != nil {
+		return "", err
+	}
+	return code + ":" + issuer, nil
+}
+
 func (c *Client) codeAndIssuer(ctx context.Context) (code, issuer string, err error) {
 	asset, err := c.tokenAsset(ctx)
 	if err != nil {

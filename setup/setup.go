@@ -194,8 +194,9 @@ func Look(ctx context.Context, chain Chain, req Request) (Plan, error) {
 			handedOver = true
 		case plan.Issuer:
 		default:
-			return none, fmt.Errorf("this token is already run by %s; this command will not take it from there "+
-				"(if that is from an earlier setup, something given now differs from it)", admin)
+			return none, fmt.Errorf("this token is already run by %s; this command will not take it from there. "+
+				"If that is from an earlier setup, something given now differs from it: to change it on purpose, "+
+				"its officers and reviewer first give the token back (prepare-hand-back)", admin)
 		}
 	}
 	rulesExists, err := chain.Exists(ctx, plan.Rules)

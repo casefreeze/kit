@@ -25,7 +25,16 @@ type Release struct {
 	Case            uint64
 }
 
-// JointCall is a call that two officers have to agree to: an OrderedFreeze or a Release.
+// HandBack is giving the token back to its issuer, which ends the contract's power over it. Two
+// officers and the reviewer have to agree to it.
+type HandBack struct {
+	Officer, Second string
+	// Issuer is the token's own issuer. The contract would take any address, and a wrong one could
+	// never be undone, so the kit gives a token back to nobody else.
+	Issuer string
+}
+
+// JointCall is a call that two officers have to agree to: an OrderedFreeze, a Release or a HandBack.
 type JointCall interface {
 	// Officers is who makes the call and who has to agree.
 	Officers() (first, second string)
@@ -37,6 +46,9 @@ func (f OrderedFreeze) Officers() (string, string) { return f.Officer, f.Second 
 // Officers names the two officers of a release.
 func (r Release) Officers() (string, string) { return r.Officer, r.Second }
 
+// Officers names the two officers of a hand-back. The reviewer is the contract's own.
+func (h HandBack) Officers() (string, string) { return h.Officer, h.Second }
+
 // Confirmer attaches a second officer's order to an emergency case, so that it no longer runs out.
 type Confirmer interface {
 	Confirm(ctx context.Context, officer string, id uint64, order Fingerprint, court bool) error
@@ -45,6 +57,11 @@ type Confirmer interface {
 // Releaser closes a case as released.
 type Releaser interface {
 	Release(ctx context.Context, officer, second string, id uint64) error
+}
+
+// HanderBack gives the token back to its issuer. No case may be open.
+type HanderBack interface {
+	HandBack(ctx context.Context, officer, second string) error
 }
 
 // Decider answers an appeal, as the reviewer.
@@ -74,7 +91,7 @@ type Freezer interface {
 
 // Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
 // by whoever builds the client, so this package never holds a key. Freezer, Confirmer, Releaser,
-// Decider, Appealer and LateReleaser are implemented.
+// Decider, Appealer, LateReleaser and HanderBack are implemented.
 type Writer interface {
 	Freezer
 	Confirmer
@@ -82,10 +99,9 @@ type Writer interface {
 	Decider
 	Appealer
 	LateReleaser
+	HanderBack
 	Withdraw(ctx context.Context, officer string, id uint64) error
 	KeepAlive(ctx context.Context, id uint64) error
 	// Refreeze applies an open case again, after the holder re-created their trustline.
 	Refreeze(ctx context.Context, officer string, id uint64) error
-	// HandBack needs two officers and the reviewer, and no open case.
-	HandBack(ctx context.Context, officer, second, newAdmin string) error
 }

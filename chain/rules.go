@@ -66,6 +66,15 @@ func tokenAddress(asset xdr.Asset) (string, error) {
 	return strkey.Encode(strkey.VersionByteContract, id[:])
 }
 
+// TokenAdmin is who the token takes its orders from: this rules contract, unless it was handed back.
+func (c *Client) TokenAdmin(ctx context.Context) (string, error) {
+	config, err := c.Config(ctx)
+	if err != nil {
+		return "", err
+	}
+	return c.tokenAdmin(ctx, config.Token)
+}
+
 // tokenAdmin is who an asset contract takes its orders from.
 func (c *Client) tokenAdmin(ctx context.Context, token string) (string, error) {
 	v, err := c.call(ctx, token, "admin")

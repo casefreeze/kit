@@ -18,6 +18,15 @@ type State struct {
 // ActsAlone says whether this key's signature is enough by itself.
 func (s State) ActsAlone(key string) bool { return s.Keys[key] > 0 && s.Keys[key] >= s.Needs }
 
+// Locked says whether nobody can act for the account, even with all of its keys together.
+func (s State) Locked() bool {
+	var all uint32
+	for _, weight := range s.Keys {
+		all += weight
+	}
+	return all == 0 || all < s.Needs
+}
+
 // AloneKeys is how many keys can each act by themselves. With only one, losing it locks the account.
 func (s State) AloneKeys() int {
 	n := 0

@@ -165,7 +165,7 @@ func (c *Client) call(ctx context.Context, target, function string, args ...xdr.
 		return none, fmt.Errorf("%s: %w: %w", function, errNoAnswer, err)
 	}
 	if resp.Error != "" {
-		return none, c.refusal(target, function, resp.Error)
+		return none, c.refusal(ctx, target, function, resp.Error)
 	}
 	if len(resp.Results) != 1 || resp.Results[0].ReturnValueXDR == nil {
 		return none, fmt.Errorf("%s: the RPC server returned no result", function)
