@@ -1,6 +1,7 @@
 package chain
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -87,6 +88,28 @@ func TestChangesReadAPageBoundaryInsideALedger(t *testing.T) {
 			t.Errorf("page of %d: read %v", page, read)
 		} else if !got.Changes[4].ByRules {
 			t.Errorf("page of %d: the newest freeze is not seen as made by the rules", page)
+		}
+	}
+}
+
+// Without the events of ordinary transactions, a freeze made with the issuer's key leaves nothing behind,
+// and an empty reading would pass for a quiet one.
+func TestChangesNeedTheEventsOfOrdinaryTransactions(t *testing.T) {
+	for name, server := range map[string][2]uint32{
+		"at no time":   {fakerpc.LatestLedger + 1, 0},
+		"only lately":  {500, 0},
+		"no longer":    {0, 500},
+		"at both ends": {0, 0},
+	} {
+		client, fake := withEvents(t)
+		fake.ClassicFrom, fake.ClassicUntil = server[0], server[1]
+		_, err := client.Changes(ctx)
+		if name == "at both ends" {
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		} else if !errors.Is(err, errNoClassicEvents) {
+			t.Errorf("%s: got %v", name, err)
 		}
 	}
 }

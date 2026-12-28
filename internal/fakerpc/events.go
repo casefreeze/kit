@@ -36,8 +36,43 @@ func (s *Server) health() any {
 	}
 }
 
-// events serves EventsPerPage at a time. A cursor carries on after that many events. A page that is
-// not full ends at the latest ledger, as on the real network, unless StopShort keeps it where it is.
+// native is the asset contract of XLM on testnet.
+const native = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+
+type eventFilter struct {
+	ContractIDs []string   `json:"contractIds"`
+	Topics      [][]string `json:"topics"`
+}
+
+// asksForFees says whether these are the fee events of XLM.
+func asksForFees(filters []eventFilter) bool {
+	fee, err := xdr.MarshalBase64(Symbol("fee"))
+	return err == nil && len(filters) == 1 && len(filters[0].ContractIDs) == 1 && filters[0].ContractIDs[0] == native &&
+		len(filters[0].Topics) == 1 && len(filters[0].Topics[0]) == 2 && filters[0].Topics[0][0] == fee && filters[0].Topics[0][1] == "*"
+}
+
+// fees answers with one fee, if the server publishes fees in any of the ledgers from start to before end.
+func (s *Server) fees(start, end uint32) (any, error) {
+	found := []any{}
+	until := s.ClassicUntil
+	if until == 0 {
+		until = LatestLedger
+	}
+	if ledger := max(start, s.ClassicFrom); ledger < end && ledger <= until {
+		found = append(found, map[string]any{
+			"type": "contract", "ledger": ledger, "contractId": native, "txHash": "fee",
+			"id": protocol.Cursor{Ledger: ledger}.String(),
+		})
+	}
+	return map[string]any{
+		"events": found, "cursor": protocol.Cursor{Ledger: start}.String(), "latestLedger": LatestLedger, "oldestLedger": OldestLedger,
+		"latestLedgerCloseTime": "1800004500", "oldestLedgerCloseTime": "1800000000",
+	}, nil
+}
+
+// events serves EventsPerPage at a time. An event's id says how many events came up to it, and a cursor
+// carries on from there. As on the real network, a full page ends at its own last event, and any other
+// page ends at the latest ledger, unless StopShort keeps it where it is.
 func (s *Server) events(cursor string) (any, error) {
 	from := 0
 	if cursor != "" {

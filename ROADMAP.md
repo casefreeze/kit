@@ -21,7 +21,8 @@
       2026)
 - [x] 2.13 The reviewer's time to answer: `setup --answer-time`, and `watch` says when it has passed (27 December 2026)
 - [x] 2.14 Reads what was done to the token, whoever did it, from the network's event log, for the public record
-      (27 December 2026)
+      (27 December 2026). It now reads every page of the log, and stops on a server that shows no events of ordinary
+      transactions (28 December 2026)
 - [x] 2.15 `release-late`: anyone lifts a freeze that got no order in time, or whose appeal got no answer in time
       (27 December 2026)
 - [x] 2.16 `prepare-hand-back`: two officers and the reviewer give the token back to its issuer, each on their own

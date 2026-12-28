@@ -61,6 +61,9 @@ type Server struct {
 	Events        []Event
 	EventsPerPage int
 	StopShort     bool
+	// ClassicFrom and ClassicUntil are the first and last ledger in which the server publishes the events
+	// of ordinary transactions, fees among them. Zero is no limit.
+	ClassicFrom, ClassicUntil uint32
 }
 
 // AccountKeys is who can sign for an account, as its ledger entry says.
@@ -104,6 +107,9 @@ func New(t *testing.T) *Server {
 				Pagination  struct {
 					Cursor string `json:"cursor"`
 				} `json:"pagination"`
+				StartLedger uint32        `json:"startLedger"`
+				EndLedger   uint32        `json:"endLedger"`
+				Filters     []eventFilter `json:"filters"`
 			} `json:"params"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
@@ -118,7 +124,11 @@ func New(t *testing.T) *Server {
 		case "getHealth":
 			result = s.health()
 		case "getEvents":
-			result, err = s.events(request.Params.Pagination.Cursor)
+			if asksForFees(request.Params.Filters) {
+				result, err = s.fees(request.Params.StartLedger, request.Params.EndLedger)
+			} else {
+				result, err = s.events(request.Params.Pagination.Cursor)
+			}
 		case "simulateTransaction":
 			result, err = s.simulate(request.Params.Transaction)
 		case "sendTransaction":

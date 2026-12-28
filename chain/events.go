@@ -17,12 +17,22 @@ const (
 	startMargin = 20
 	// secondsPerLedger is rounded up, so that the time we skip is never counted as looked at.
 	secondsPerLedger = 6
+	// probeLedgers is how many ledgers at each end of a reading are searched for a fee.
+	probeLedgers = 100
 )
+
+// errNoClassicEvents is about the events of ordinary transactions. The events of contracts, the rules
+// contract's among them, do not depend on it.
+var errNoClassicEvents = errors.New("this RPC server does not publish events for ordinary transactions, " +
+	"so freezes and unfreezes made with the issuer's key cannot be checked. " +
+	"This is separate from CaseFreeze's own contract events")
 
 // Changes reads what was done to the token, from the oldest ledger the server still has to the latest.
 // Read it before the cases: a case opened while this runs is then among them.
 //
-// Any failed or unfinished read is an error, so that a freeze we could not see is never left out.
+// Any failed or unfinished read is an error, so that a freeze we could not see is never left out. So is
+// a server with no sign of the events of ordinary transactions at either end of what it keeps. A sign at
+// both ends does not show that every ledger between them is complete.
 func (c *Client) Changes(ctx context.Context) (history.Log, error) {
 	var none history.Log
 	config, err := c.Config(ctx)
@@ -37,6 +47,15 @@ func (c *Client) Changes(ctx context.Context) (history.Log, error) {
 		return none, errors.New("the RPC server did not say which ledgers it keeps")
 	}
 	start := min(health.OldestLedger+startMargin, health.LatestLedger)
+	recent := start
+	if health.LatestLedger >= start+probeLedgers {
+		recent = health.LatestLedger - probeLedgers + 1
+	}
+	for _, from := range []uint32{start, recent} {
+		if err := c.checkClassicEvents(ctx, from, min(from+probeLedgers-1, health.LatestLedger)); err != nil {
+			return none, err
+		}
+	}
 	request := protocol.GetEventsRequest{
 		StartLedger: start,
 		Filters:     []protocol.EventFilter{{ContractIDs: []string{config.Token, c.rules}}},
@@ -86,6 +105,37 @@ func (c *Client) Changes(ctx context.Context) (history.Log, error) {
 		log.Changes[i].ByRules = byRules[log.Changes[i].Tx]
 	}
 	return log, nil
+}
+
+// checkClassicEvents looks for a fee in the ledgers from to to. stellar-core publishes the events of
+// ordinary transactions only when it is set to, and then also one of XLM for every fee paid (CAP-67).
+func (c *Client) checkClassicEvents(ctx context.Context, from, to uint32) error {
+	xlm, err := tokenAddress(xdr.MustNewNativeAsset())
+	if err != nil {
+		return err
+	}
+	name := xdr.ScSymbol("fee")
+	fee, err := xdr.ScVal{Type: xdr.ScValTypeScvSymbol, Sym: &name}.MarshalBinary()
+	if err != nil {
+		return err
+	}
+	anyone := protocol.WildCardExactOne
+	resp, err := c.rpc.GetEvents(ctx, protocol.GetEventsRequest{
+		StartLedger: from,
+		EndLedger:   to + 1,
+		Filters: []protocol.EventFilter{{
+			ContractIDs: []string{xlm},
+			Topics:      []protocol.TopicFilter{{{ScVal: fee}, {Wildcard: &anyone}}},
+		}},
+		Pagination: &protocol.PaginationOptions{Limit: 1},
+	})
+	if err != nil {
+		return fmt.Errorf("asking the RPC server for events: %w", err)
+	}
+	if len(resp.Events) == 0 {
+		return fmt.Errorf("%w (no fee event in ledgers %d to %d)", errNoClassicEvents, from, to)
+	}
+	return nil
 }
 
 // changeOf reads one of the token's events. ours is false for the ones that change nobody's rights,
