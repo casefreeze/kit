@@ -108,4 +108,4 @@ kit 2 freeze --holder "$HOLDER" --reason again.txt --order order.txt
 
 step "Done. Anyone can check the case, with no key:"
 note "https://stellar.expert/explorer/testnet/contract/$RULES"
-note "To make its public page, in the record repository:  go run . -contract $RULES"
+note "To make its public page, in the record repository:  go run . -new-history -contract $RULES"
