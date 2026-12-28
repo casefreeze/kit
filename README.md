@@ -432,7 +432,8 @@ case 2  holder GB7N…5JL6
 case 3  holder GCMS…KPTH
   can send
       The case is open, but the holder's trustline is authorized, so the holder can send.
-      If the case still stands, an officer can apply it again with refreeze.
+      If the case still stands, an officer can apply it again with the contract's refreeze,
+      which the kit has no command for: its README shows the call.
 
 case 4  holder GAEH…OC74
   answer overdue
@@ -461,6 +462,17 @@ An appeal whose time has passed is listed as `answer overdue`.
 A read that fails is never treated as "all fine": the whole check fails with exit 2. That makes it safe to run on a
 schedule and alert on anything but 0. It reads how each holder stands at that moment, not where tokens have gone.
 `watch` does not schedule itself.
+
+**Applying a freeze again.** `refreeze` is a call on the contract that the kit has no command for. An officer sends it
+with the [Stellar CLI](https://developers.stellar.org/docs/tools/cli), where `officer` is their own identity and `G...`
+its address:
+
+```sh
+stellar contract invoke --id C... --source officer --network testnet --send=yes -- refreeze --officer G... --case_id 1
+```
+
+It stops payments as a freeze does, so the issuer's `casefreeze revoke` is needed after it to remove offers. It fails
+while the holder has no trustline, and on a case whose time has run out.
 
 ## How it works
 
