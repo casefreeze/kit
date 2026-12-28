@@ -76,9 +76,9 @@ func Look(ctx context.Context, source Source, id, now, answerTime uint64) (contr
 		return c, nil, err
 	}
 	warnings := Check(c, state, now, answerTime)
-	// The case and the trustline are read one after the other. A release in between looks like a
-	// bypass, so read the case again before raising that alarm.
-	if slices.Contains(warnings, Bypassed) {
+	// The case and the trustline are read one after the other. After a release in
+	// between the holder may send, or delete the trustline, so read the case again before raising either alarm.
+	if slices.Contains(warnings, Bypassed) || slices.Contains(warnings, NoTrustline) {
 		if c, err = source.Case(ctx, id); err != nil || c.Ending != contract.Open {
 			return c, nil, err
 		}

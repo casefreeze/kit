@@ -19,6 +19,7 @@ type world struct {
 	openErr                     error
 	stateErrAfterFreeze         error
 	revokeDoesNothing, contract bool
+	deletedAfterFreeze          bool
 }
 
 var errBroken = errors.New("broken")
@@ -50,9 +51,12 @@ func (w *world) FreezeWithOrder(context.Context, string, string, string, contrac
 
 func (w *world) opened() uint64 {
 	w.open++
-	if w.contract {
+	switch {
+	case w.contract:
 		w.state = trustline.Revoked
-	} else {
+	case w.deletedAfterFreeze:
+		w.state = trustline.Missing
+	default:
 		w.state = trustline.Limited
 	}
 	return 4
@@ -97,6 +101,15 @@ func TestRunWithoutTheIssuerKeyIsNotComplete(t *testing.T) {
 	result, err := Run(ctx, w, w, nil, request())
 	if err != nil || result.Case != 4 || result.Complete() || result.State != trustline.Limited {
 		t.Errorf("%+v, %v", result, err)
+	}
+}
+
+// A holder can delete an empty trustline between the freeze and the look after it.
+func TestADeletedTrustlineIsNotACompleteFreeze(t *testing.T) {
+	w := &world{deletedAfterFreeze: true}
+	result, err := Run(ctx, w, w, w, request())
+	if result.Case != 4 || result.Complete() || !errors.Is(err, ErrTrustlineGone) || w.revoked != 0 {
+		t.Errorf("%+v, %v, %d revokes", result, err, w.revoked)
 	}
 }
 
@@ -173,6 +186,7 @@ func TestFinish(t *testing.T) {
 		{"an open case, half frozen", &world{open: 1, state: trustline.Limited}, true, nil},
 		{"an open case the holder went around", &world{open: 1, state: trustline.Authorized}, true, nil},
 		{"already complete", &world{open: 1, state: trustline.Revoked}, false, nil},
+		{"the trustline was deleted", &world{open: 1, state: trustline.Missing}, false, ErrTrustlineGone},
 		{"no open case", &world{state: trustline.Limited}, false, ErrNoOpenCase},
 		{"the revoke failed", &world{open: 1, state: trustline.Limited, revokeErr: errBroken}, false, errBroken},
 		{"open cases unreadable", &world{openErr: errBroken}, false, errBroken},

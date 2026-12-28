@@ -27,3 +27,5 @@
       (27 December 2026)
 - [x] 2.16 `prepare-hand-back`: two officers and the reviewer give the token back to its issuer, each on their own
       computer. With `setup` it is how officers are changed (27 December 2026)
+- [x] 2.17 A deleted trustline under an open case is no longer counted as a complete freeze: `watch` reports it,
+      `revoke` says so, and so do `confirm`, `release` and `decide` (28 December 2026)

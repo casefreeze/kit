@@ -83,18 +83,20 @@ func TestScanReportsOnlyOpenCasesThatNeedSomeone(t *testing.T) {
 	}
 }
 
-func TestScanDoesNotRaiseABypassForACaseJustReleased(t *testing.T) {
-	source := &fake{
-		cases:  []contract.Case{ordered("holder")},
-		later:  map[uint64]contract.Case{1: closed("holder")},
-		states: map[string]trustline.State{"holder": trustline.Authorized},
-	}
-	report, err := Scan(context.Background(), source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if report.Open != 0 || len(report.Findings) != 0 {
-		t.Errorf("got %d open and %d findings, want none", report.Open, len(report.Findings))
+func TestScanRaisesNothingForACaseJustReleased(t *testing.T) {
+	for _, state := range []trustline.State{trustline.Authorized, trustline.Missing} {
+		source := &fake{
+			cases:  []contract.Case{ordered("holder")},
+			later:  map[uint64]contract.Case{1: closed("holder")},
+			states: map[string]trustline.State{"holder": state},
+		}
+		report, err := Scan(context.Background(), source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.Open != 0 || len(report.Findings) != 0 {
+			t.Errorf("state %d: got %d open and %d findings, want none", state, report.Open, len(report.Findings))
+		}
 	}
 }
 

@@ -127,6 +127,10 @@ func TestConfirmSaysWhenTheSecondStepIsMissing(t *testing.T) {
 	l.server.Sent = nil
 	code, out, errs = l.on("confirm", "--reason", l.reason, "--order", l.order)
 	says(t, code, out, errs, exitIncomplete, "NOT frozen")
+	delete(l.server.Lines, fakerpc.Holder)
+	l.server.Sent = nil
+	code, out, errs = l.on("confirm", "--reason", l.reason, "--order", l.order)
+	says(t, code, out, errs, exitIncomplete, "NOT complete", "deleted the trustline")
 }
 
 func TestRelease(t *testing.T) {
@@ -149,6 +153,16 @@ func TestRelease(t *testing.T) {
 			l.sent(t, "release")
 		})
 	}
+}
+
+// Another open case does not keep a holder frozen who has deleted the trustline.
+func TestReleaseSaysADeletedTrustlineIsNotFrozen(t *testing.T) {
+	l := liveCase(t)
+	l.closes(1, 0)
+	closes := l.after
+	l.after = func() { closes(); delete(l.server.Lines, fakerpc.Holder) }
+	code, out, errs := l.on("release")
+	says(t, code, out, errs, exitIncomplete, "case 3 is closed", "deleted the trustline")
 }
 
 func TestDecide(t *testing.T) {

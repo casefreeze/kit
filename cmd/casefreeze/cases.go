@@ -39,6 +39,9 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 		fmt.Fprintf(out, "case %d is open\n", target.Case)
 	}
 	switch {
+	case after.State == trustline.Missing && (!after.Closed || after.Open > 0):
+		fmt.Fprintln(out, "NOT complete: the holder has deleted the trustline. If they add it again, the new one may not be frozen")
+		return exitIncomplete
 	case after.Closed && after.Open > 0:
 		fmt.Fprintf(out, "the holder stays frozen: %d other open case(s)\n", after.Open)
 	case after.Closed && after.State == trustline.Authorized && strkey.IsValidContractAddress(target.Holder):

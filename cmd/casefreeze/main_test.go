@@ -43,6 +43,16 @@ func TestWatchIsQuietWhenNothingNeedsAttention(t *testing.T) {
 	}
 }
 
+// The holder can add the trustline again, and the new one may not be frozen.
+func TestWatchIsNotQuietWhenTheTrustlineIsGone(t *testing.T) {
+	server := oneCase(t, 0)
+	delete(server.Lines, fakerpc.Holder)
+	code, out, _ := casefreeze("watch", "--contract", fakerpc.Rules, "--rpc", server.URL)
+	if code != exitAttention || !strings.Contains(out, "needing attention: 1") || !strings.Contains(out, "no trustline") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
 func TestWatchSaysWhatNeedsAttention(t *testing.T) {
 	server := oneCase(t, 1)
 	code, out, _ := casefreeze("watch", "--contract", fakerpc.Rules, "--rpc", server.URL)
@@ -82,7 +92,7 @@ func TestBadInput(t *testing.T) {
 }
 
 func TestEveryWarningHasAMeaning(t *testing.T) {
-	if len(meaning) != 5 {
-		t.Errorf("%d warnings are explained, want all 5", len(meaning))
+	if len(meaning) != 6 {
+		t.Errorf("%d warnings are explained, want all 6", len(meaning))
 	}
 }

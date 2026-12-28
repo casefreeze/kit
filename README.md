@@ -236,7 +236,7 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
 - `confirm` also needs the second officer's copy of the reason document, and nothing is sent if it is not the one
   recorded.
 - Afterwards each looks at the holder again and says how they stand: able to send, still frozen under another case,
-  or frozen with old offers still open. It exits 1 when something is left to do.
+  frozen with old offers still open, or with the trustline deleted. It exits 1 when something is left to do.
 - Offers that a full revoke removed do not come back when the holder is released.
 - A rejected court order stays in force: only two officers can release it.
 - `decide --uphold` is refused on a case that has no order yet: there is nothing to judge.
@@ -418,29 +418,36 @@ It reads every case of the contract you name and lists the open ones that need s
 go run ./cmd/casefreeze watch --contract <rules contract address>
 ```
 
-Output from a testnet run on 26 December 2026 (holder addresses shortened here, in the wording used now):
+Output on 28 December 2026 for the seven cases `scripts/testnet-watch.sh` made on testnet the day before (holder
+addresses shortened here):
 
 ```text
-cases: 7, open: 6, needing attention: 4
+cases: 7, open: 6, needing attention: 5
 
-case 2  holder GABI…TTAY
+case 2  holder GB7N…5JL6
   incomplete
       The holder cannot send, but any offers they made earlier can still be taken.
-      The issuer's key has to send a full revoke.
+      The issuer's key has to send a full revoke (casefreeze revoke).
 
-case 3  holder GB3K…FEP6
+case 3  holder GCMS…KPTH
   can send
       The case is open, but the holder's trustline is authorized, so the holder can send.
       If the case still stands, an officer can apply it again with refreeze.
 
-case 4  holder GC3S…KNEP
-  appeal waiting
-      The holder appealed and the reviewer has not answered.
+case 4  holder GAEH…OC74
+  answer overdue
+      The reviewer did not answer in time. Anyone can now release the holder
+      (casefreeze release-late).
 
-case 5  holder GCGA…66YK
+case 5  holder GDJM…YX5Q
   expired
       No order arrived in time. The holder stays frozen until someone releases them, which anyone
       can do (casefreeze release-late).
+
+case 7  holder GDWS…HES4
+  no trustline
+      The case is open, but the holder has deleted the trustline. If they add it again, the new one
+      may not be frozen.
 ```
 
 | Exit code | Meaning |
@@ -452,7 +459,8 @@ case 5  holder GCGA…66YK
 An appeal whose time has passed is listed as `answer overdue`.
 
 A read that fails is never treated as "all fine": the whole check fails with exit 2. That makes it safe to run on a
-schedule and alert on anything but 0. `watch` does not schedule itself.
+schedule and alert on anything but 0. It reads how each holder stands at that moment, not where tokens have gone.
+`watch` does not schedule itself.
 
 ## How it works
 

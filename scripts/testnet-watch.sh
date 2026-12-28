@@ -82,5 +82,5 @@ record name.xdr "$SAC" name
 printf 'contract=%s\nasset=%s\ndate=%s\nofficer=%s\nappealed=%s\n' "$RULES" "$ASSET" "$(date -u +%F)" "$ONE" "$(addr appeal)" >"$DATA/recorded.txt"
 
 echo "bypass holder: $(addr bypass)"
-echo "expected from watch: cases 7, open 6, attention 2=incomplete 3=can-send 4=appeal-waiting 5=expired"
+echo "expected from watch: cases 7, open 6, attention 2=incomplete 3=can-send 4=appeal-waiting 5=expired 7=no-trustline"
 echo "run: go run ./cmd/casefreeze watch --contract $RULES"

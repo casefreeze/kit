@@ -16,6 +16,9 @@ const (
 	Bypassed Warning = "can send"
 	// Incomplete: the second step was not sent, so offers the holder already had can still be taken.
 	Incomplete Warning = "incomplete"
+	// NoTrustline: the case is open but the holder's trustline is gone. They can add it again, and unless the
+	// issuer approves new trustlines the new one is not frozen.
+	NoTrustline Warning = "no trustline"
 	// Expired: nobody attached an order in time and nobody has lifted the freeze yet.
 	Expired Warning = "expired"
 	// AppealWaiting: the holder appealed and has no answer.
@@ -36,6 +39,8 @@ func Check(c contract.Case, state trustline.State, now, answerTime uint64) []War
 		found = append(found, Bypassed)
 	case trustline.Limited:
 		found = append(found, Incomplete)
+	case trustline.Missing:
+		found = append(found, NoTrustline)
 	}
 	if c.Lapsed(now) {
 		found = append(found, Expired)

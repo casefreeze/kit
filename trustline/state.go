@@ -12,7 +12,7 @@ const (
 	Limited
 	// Revoked: frozen completely. A full revoke by the issuer's key leaves this state.
 	Revoked
-	// Missing: there is no trustline, so the holder has nothing to use. A frozen holder with no
-	// balance can cause this by deleting it.
+	// Missing: there is no trustline. A frozen holder with no balance can cause this by deleting it, and can
+	// add a new one, which is not frozen unless the issuer approves new trustlines.
 	Missing
 )
