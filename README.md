@@ -412,7 +412,7 @@ Run on testnet on 26 December 2026 by `scripts/testnet-reviewer.sh`:
 
 ## `watch`: what needs a person
 
-It reads every case on testnet and lists the open ones that need somebody. It only reads, so it needs no key.
+It reads every case of the contract you name and lists the open ones that need somebody. It only reads, so it needs no key.
 
 ```sh
 go run ./cmd/casefreeze watch --contract <rules contract address>
