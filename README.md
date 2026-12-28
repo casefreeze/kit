@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/casefreeze/.github/main/profile/logo.svg" alt="CaseFreeze logo" width="80">
+
 # CaseFreeze kit: the Stellar command line for fair token freezes
 
 [![Built for Stellar](https://img.shields.io/badge/built%20for-Stellar-000000?logo=stellar&logoColor=white)](https://stellar.org)
