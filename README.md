@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/casefreeze/.github/main/profile/logo.svg" alt="CaseFreeze logo" width="80">
+<p align="center"><img src="https://raw.githubusercontent.com/casefreeze/.github/main/profile/logo.svg" alt="CaseFreeze logo" width="128"></p>
 
 # CaseFreeze kit: the Stellar command line for fair token freezes
 
