@@ -121,7 +121,7 @@ func report(out, errs io.Writer, rules string, request freeze.Request, result fr
 			fmt.Fprintln(out, "frozen completely: the contract can neither send nor receive")
 			return exitComplete
 		}
-		fmt.Fprintln(out, "frozen completely: the holder cannot send, and earlier offers are gone")
+		fmt.Fprintln(out, "frozen completely: the tokens in the account cannot be sent, and earlier offers are gone")
 		return exitComplete
 	}
 	if result.State == trustline.Limited {
@@ -169,6 +169,6 @@ func runRevoke(ctx context.Context, args []string, out, errs io.Writer) int {
 		fmt.Fprintln(out, "already frozen completely; nothing was sent")
 		return exitComplete
 	}
-	fmt.Fprintln(out, "frozen completely: the holder cannot send, and earlier offers are gone")
+	fmt.Fprintln(out, "frozen completely: the tokens in the account cannot be sent, and earlier offers are gone")
 	return exitComplete
 }
