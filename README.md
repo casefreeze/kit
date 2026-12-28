@@ -151,7 +151,8 @@ Before you use `--yes`:
   [Giving the token back](#giving-the-token-back).
 - **There is no command for taking a holder's tokens**, and the contract has no such call. An issuer that has
   switched clawback on for its own account can still do it with its own key. `setup` does not switch it on, and the
-  [public record](https://github.com/casefreeze/record) shows it when it happens.
+  [public record](https://github.com/casefreeze/record) lists it, if a reading is made while the network's log still
+  holds it.
 
 It checks that what you ask for is allowed and that every officer and reviewer account exists. It reads the new
 contract back and compares it with what you asked for **before** handing the token to it. If a run stops halfway, run

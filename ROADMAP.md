@@ -29,3 +29,12 @@
       computer. With `setup` it is how officers are changed (27 December 2026)
 - [x] 2.17 A deleted trustline under an open case is no longer counted as a complete freeze: `watch` reports it,
       `revoke` says so, and so do `confirm`, `release` and `decide` (28 December 2026)
+
+## Next
+
+Planned, not started. Details are in the
+[planned issues](https://github.com/casefreeze/contracts/blob/main/docs/ISSUE_PLAN.md).
+
+- [ ] `refreeze`: apply an open case again without the Stellar CLI
+- [ ] `verify`: check a document against the fingerprint in a case
+- [ ] `config`: who the officers and reviewer are, and the time limits
