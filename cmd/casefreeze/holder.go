@@ -68,7 +68,7 @@ func inWords(s casework.Standing) string {
 	case s.State == trustline.Authorized && !open:
 		return "Not frozen: no case is open and the holder can send."
 	case s.State == trustline.Authorized:
-		return "NOT frozen, although a case is open: the holder can send, so someone went around the contract."
+		return "NOT frozen, although a case is open: the holder's trustline is authorized, so the holder can send."
 	case s.State == trustline.Missing && !open:
 		return "The holder has no trustline for this token, and no case is open."
 	case s.State == trustline.Missing:

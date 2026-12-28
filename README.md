@@ -429,8 +429,8 @@ case 2  holder GABI…TTAY
       The issuer's key has to send a full revoke.
 
 case 3  holder GB3K…FEP6
-  bypassed
-      The holder can send although the case is open, so someone went around the contract.
+  can send
+      The case is open, but the holder's trustline is authorized, so the holder can send.
       If the case still stands, an officer can apply it again with refreeze.
 
 case 4  holder GC3S…KNEP

@@ -11,8 +11,9 @@ import (
 type Warning string
 
 const (
-	// Bypassed: the case is open but the holder can send, so someone went around the contract.
-	Bypassed Warning = "bypassed"
+	// Bypassed: the case is open but the holder's trustline is authorized. How it came to be so is not
+	// read: the issuer's own key can do it, and so can a holder who adds a new trustline.
+	Bypassed Warning = "can send"
 	// Incomplete: the second step was not sent, so offers the holder already had can still be taken.
 	Incomplete Warning = "incomplete"
 	// Expired: nobody attached an order in time and nobody has lifted the freeze yet.

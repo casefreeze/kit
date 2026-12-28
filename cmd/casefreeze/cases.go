@@ -51,7 +51,7 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 		fmt.Fprintln(out, "NOT unfrozen: no case is open and the holder still cannot send")
 		return exitIncomplete
 	case after.State == trustline.Authorized:
-		fmt.Fprintln(out, "NOT frozen: the holder can send although the case is open, so someone went around the contract")
+		fmt.Fprintln(out, "NOT frozen: the case is open, but the holder's trustline is authorized, so the holder can send")
 		return exitIncomplete
 	case after.State == trustline.Limited:
 		fmt.Fprintf(out, "NOT complete: any offers the holder made earlier can still be taken.\n"+

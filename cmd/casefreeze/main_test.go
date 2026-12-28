@@ -49,7 +49,7 @@ func TestWatchSaysWhatNeedsAttention(t *testing.T) {
 	if code != exitAttention {
 		t.Errorf("exit %d", code)
 	}
-	for _, want := range []string{"needing attention: 1", "case 1  holder " + fakerpc.Holder, "bypassed", "refreeze"} {
+	for _, want := range []string{"needing attention: 1", "case 1  holder " + fakerpc.Holder, "can send", "trustline is authorized", "refreeze"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output has no %q:\n%s", want, out)
 		}
