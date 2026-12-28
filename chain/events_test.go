@@ -59,6 +59,38 @@ func TestChangesSayWhoWasStoppedAndByWhom(t *testing.T) {
 	}
 }
 
+// A full page ends inside a ledger, and the rest of that ledger is on the next page, also when it is the
+// newest one. The rules contract's event comes after the token's, so losing it would turn a freeze made
+// by the rules into one made around them.
+func TestChangesReadAPageBoundaryInsideALedger(t *testing.T) {
+	account := fakerpc.Address(fakerpc.Second)
+	set := func(ledger uint32, tx string) fakerpc.Event {
+		return event(ledger, fakerpc.Token, tx, fakerpc.Bool(false), fakerpc.Symbol("set_authorized"), account)
+	}
+	for page := 1; page <= 7; page++ {
+		client, server := reads(t, map[string]xdr.ScVal{"config": fakerpc.Struct(fakerpc.Config())})
+		server.Events = []fakerpc.Event{
+			set(300, "a"), set(300, "b"), set(300, "c"),
+			set(fakerpc.LatestLedger, "d"), set(fakerpc.LatestLedger, "e"),
+			event(fakerpc.LatestLedger, fakerpc.Rules, "e", fakerpc.Void(), fakerpc.Symbol("frozen"), account),
+		}
+		server.EventsPerPage = page
+		got, err := client.Changes(ctx)
+		if err != nil {
+			t.Fatalf("page of %d: %v", page, err)
+		}
+		var read []string
+		for _, change := range got.Changes {
+			read = append(read, change.Tx)
+		}
+		if !slices.Equal(read, []string{"a", "b", "c", "d", "e"}) {
+			t.Errorf("page of %d: read %v", page, read)
+		} else if !got.Changes[4].ByRules {
+			t.Errorf("page of %d: the newest freeze is not seen as made by the rules", page)
+		}
+	}
+}
+
 func TestChangesFailWhenTheServerStopsShort(t *testing.T) {
 	client, server := withEvents(t)
 	server.EventsPerPage, server.StopShort = 2, true

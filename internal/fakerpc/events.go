@@ -1,6 +1,7 @@
 package fakerpc
 
 import (
+	"math"
 	"time"
 
 	protocol "github.com/stellar/go-stellar-sdk/protocols/rpc"
@@ -44,7 +45,7 @@ func (s *Server) events(cursor string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		from = int(parsed.Event)
+		from = int(min(int64(parsed.Event), int64(len(s.Events))))
 	}
 	size := s.EventsPerPage
 	if size == 0 {
@@ -52,7 +53,8 @@ func (s *Server) events(cursor string) (any, error) {
 	}
 	to := min(from+size, len(s.Events))
 	found := []any{}
-	for _, event := range s.Events[from:to] {
+	last := protocol.Cursor{}
+	for i, event := range s.Events[from:to] {
 		var topics []string
 		for _, topic := range event.Topics {
 			encoded, err := xdr.MarshalBase64(topic)
@@ -65,15 +67,16 @@ func (s *Server) events(cursor string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		last = protocol.Cursor{Ledger: event.Ledger, Event: uint32(from + i + 1)}
 		found = append(found, map[string]any{
-			"type": "contract", "ledger": event.Ledger, "contractId": event.Contract, "txHash": event.Tx,
+			"type": "contract", "ledger": event.Ledger, "contractId": event.Contract, "txHash": event.Tx, "id": last.String(),
 			"ledgerClosedAt": time.Unix(int64(EventTime(event.Ledger)), 0).UTC().Format(time.RFC3339),
 			"topic":          topics, "value": value,
 		})
 	}
-	next := protocol.Cursor{Ledger: LatestLedger, Event: uint32(to)}
-	if to-from == size && to < len(s.Events) {
-		next.Ledger = s.Events[to-1].Ledger
+	next := protocol.Cursor{Ledger: LatestLedger, Event: math.MaxUint32}
+	if to-from == size {
+		next = last
 	}
 	if s.StopShort {
 		next = protocol.Cursor{Ledger: OldestLedger}

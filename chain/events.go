@@ -70,7 +70,10 @@ func (c *Client) Changes(ctx context.Context) (history.Log, error) {
 		if err != nil {
 			return none, fmt.Errorf("the RPC server gave no place to carry on from: %w", err)
 		}
-		if next.Ledger >= health.LatestLedger {
+		// A full page ends at its own last event, and there may be more in that ledger. Any other page
+		// ends at the last ledger the server searched.
+		full := len(resp.Events) > 0 && resp.Cursor == resp.Events[len(resp.Events)-1].ID
+		if next.Ledger > health.LatestLedger || !full && next.Ledger == health.LatestLedger {
 			break
 		}
 		if previous := request.Pagination.Cursor; previous != nil && *previous == next {
