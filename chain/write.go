@@ -241,43 +241,55 @@ func (w *Writer) invoke(ctx context.Context, sender string, approve countersign,
 	})
 }
 
-// submit runs one host function on the chain. The first simulation says who has to approve. approve
-// checks and signs that. The second simulation runs with the signatures, so it checks them and
-// measures what the call will really cost.
+// approving checks what the RPC server says has to be approved, and signs what others than the sender have to.
+type approving func(context.Context, []xdr.SorobanAuthorizationEntry) error
+
+// submit runs one host function on the chain, signed with the sender's key.
 func (c *Client) submit(ctx context.Context, sender signer, target, label string, function xdr.HostFunction,
-	approve func(context.Context, []xdr.SorobanAuthorizationEntry) error) (protocol.GetTransactionResponse, error) {
-	var none protocol.GetTransactionResponse
-	op := &txnbuild.InvokeHostFunction{HostFunction: function}
-	_, sequence, err := c.account(ctx, sender.account)
+	approve approving) (protocol.GetTransactionResponse, error) {
+	sequence, op, err := c.assemble(ctx, sender.account, target, label, function, approve)
 	if err != nil {
-		return none, err
+		return protocol.GetTransactionResponse{}, err
 	}
-	first, err := c.simulateOp(ctx, target, sender.account, sequence, label, op)
+	return c.send(ctx, sequence, sender, op)
+}
+
+// assemble makes one host function ready for the sender to sign. The first simulation says who has to
+// approve. approve checks and signs that. The second simulation runs with the signatures, so it checks
+// them and measures what the call will really cost.
+func (c *Client) assemble(ctx context.Context, account, target, label string, function xdr.HostFunction,
+	approve approving) (int64, *txnbuild.InvokeHostFunction, error) {
+	op := &txnbuild.InvokeHostFunction{HostFunction: function}
+	_, sequence, err := c.account(ctx, account)
 	if err != nil {
-		return none, err
+		return 0, nil, err
+	}
+	first, err := c.simulateOp(ctx, target, account, sequence, label, op)
+	if err != nil {
+		return 0, nil, err
 	}
 	if op.Auth, err = approvalsOf(first); err != nil {
-		return none, err
+		return 0, nil, err
 	}
 	if err := approve(ctx, op.Auth); err != nil {
-		return none, err
+		return 0, nil, err
 	}
-	second, err := c.simulateOp(ctx, target, sender.account, sequence, label, op)
+	second, err := c.simulateOp(ctx, target, account, sequence, label, op)
 	if err != nil {
-		return none, err
+		return 0, nil, err
 	}
 	if second.MinResourceFee > maxResourceFee {
-		return none, fmt.Errorf("%w: the RPC server quoted a fee of %d stroops, more than the limit of %d",
+		return 0, nil, fmt.Errorf("%w: the RPC server quoted a fee of %d stroops, more than the limit of %d",
 			ErrRefusedToSign, second.MinResourceFee, maxResourceFee)
 	}
 	var data xdr.SorobanTransactionData
 	if err := xdr.SafeUnmarshalBase64(second.TransactionDataXDR, &data); err != nil {
-		return none, fmt.Errorf("%s: reading the simulation: %w", label, err)
+		return 0, nil, fmt.Errorf("%s: reading the simulation: %w", label, err)
 	}
 	// A little more than quoted, because the ledger may move on before this is included.
 	data.ResourceFee = xdr.Int64(min(second.MinResourceFee*6/5, maxResourceFee))
 	op.Ext = xdr.TransactionExt{V: 1, SorobanData: &data}
-	return c.send(ctx, sequence, sender, op)
+	return sequence, op, nil
 }
 
 // rulesCall is a call to the rules contract.

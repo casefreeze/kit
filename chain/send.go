@@ -60,13 +60,7 @@ func (c *Client) send(ctx context.Context, sequence int64, sender signer, op txn
 func (c *Client) sendAll(ctx context.Context, sequence int64, sender signer, ops []txnbuild.Operation,
 	cosigners ...*keypair.Full) (protocol.GetTransactionResponse, string, error) {
 	var none protocol.GetTransactionResponse
-	tx, err := txnbuild.NewTransaction(txnbuild.TransactionParams{
-		SourceAccount:        &txnbuild.SimpleAccount{AccountID: sender.account, Sequence: sequence},
-		IncrementSequenceNum: true,
-		Operations:           ops,
-		BaseFee:              baseFee,
-		Preconditions:        txnbuild.Preconditions{TimeBounds: txnbuild.NewTimeout(int64(confirmTimeout.Seconds()))},
-	})
+	tx, err := build(sequence, sender.account, ops, confirmTimeout)
 	if err != nil {
 		return none, "", err
 	}
@@ -82,7 +76,24 @@ func (c *Client) sendAll(ctx context.Context, sequence int64, sender signer, ops
 	if err != nil {
 		return none, "", err
 	}
+	return c.deliver(ctx, envelope, hash)
+}
 
+// build is an unsigned transaction from the account, which can be included for this long.
+func build(sequence int64, account string, ops []txnbuild.Operation, within time.Duration) (*txnbuild.Transaction, error) {
+	return txnbuild.NewTransaction(txnbuild.TransactionParams{
+		SourceAccount:        &txnbuild.SimpleAccount{AccountID: account, Sequence: sequence},
+		IncrementSequenceNum: true,
+		Operations:           ops,
+		BaseFee:              baseFee,
+		Preconditions:        txnbuild.Preconditions{TimeBounds: txnbuild.NewTimeout(int64(within.Seconds()))},
+	})
+}
+
+// deliver sends a signed transaction and waits for the result. It returns the hash too, which is empty when the
+// network would not take it.
+func (c *Client) deliver(ctx context.Context, envelope, hash string) (protocol.GetTransactionResponse, string, error) {
+	var none protocol.GetTransactionResponse
 	sent, err := c.rpc.SendTransaction(ctx, protocol.SendTransactionRequest{Transaction: envelope})
 	if err != nil {
 		return none, hash, fmt.Errorf("transaction %s: %w: %w", hash, ErrUnconfirmed, err)
