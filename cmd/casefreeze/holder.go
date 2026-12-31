@@ -106,22 +106,21 @@ func showCase(out io.Writer, rules, holder string, open casework.Numbered, s cas
 	}
 	fmt.Fprintln(out, "  These are fingerprints. Ask the issuer for the documents themselves.")
 
-	due, running := c.AnswerDue(s.Config.AnswerTime)
-	late := c.Lapsed(s.Now) || c.AnswerLate(s.Now, s.Config.AnswerTime)
+	step, by := casework.Next(c, s.Config.AnswerTime, s.Now)
 	about := fmt.Sprintf("--contract %s --case %d", rules, open.ID)
-	switch {
-	case late:
+	switch step {
+	case casework.TimeRanOut:
 		fmt.Fprintf(out, "\n  The time has run out, so anyone can release the holder now:\n    casefreeze release-late %s --holder %s\n", about, holder)
-	case running:
-		fmt.Fprintf(out, "\n  The reviewer has until %s to answer.\n  After that anyone can release the holder.\n", casework.Date(due))
-	case c.Order == nil:
-		fmt.Fprintf(out, "\n  If no order comes by %s, anyone can release the holder.\n", casework.Date(c.ExpiresAt))
-	case c.Court:
+	case casework.AnswerPending:
+		fmt.Fprintf(out, "\n  The reviewer has until %s to answer.\n  After that anyone can release the holder.\n", casework.Date(by))
+	case casework.OrderPending:
+		fmt.Fprintf(out, "\n  If no order comes by %s, anyone can release the holder.\n", casework.Date(by))
+	case casework.CourtOrder:
 		fmt.Fprintln(out, "\n  Only two officers can release a holder frozen under a court order. An appeal goes on record.")
-	case c.Decision != nil:
+	case casework.Answered:
 		fmt.Fprintln(out, "\n  Only two officers can release the holder now.")
 	}
-	if c.Appeal != nil || late {
+	if !casework.CanAppeal(c, s.Now) {
 		return
 	}
 	if strkey.IsValidContractAddress(holder) {
