@@ -1,0 +1,102 @@
+package chain
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/casefreeze/kit/contract"
+	"github.com/stellar/go-stellar-sdk/network"
+	"github.com/stellar/go-stellar-sdk/txnbuild"
+	"github.com/stellar/go-stellar-sdk/xdr"
+)
+
+// walletTime is how long a person has to read a transaction in their wallet and approve it.
+const walletTime = 5 * time.Minute
+
+// ErrNotAsAsked means a wallet handed back something else than it was given, or did not sign it.
+var ErrNotAsAsked = errors.New("the wallet did not return the signed transaction it was given; nothing was sent")
+
+// SignElsewhere has a transaction signed by someone who keeps their own key, such as a browser wallet. It is given
+// the unsigned envelope and returns it signed, both in base64.
+type SignElsewhere func(ctx context.Context, unsigned string) (string, error)
+
+// Wallet makes a holder's calls for a holder whose key stays in their wallet.
+type Wallet struct {
+	client  *Client
+	address string
+	sign    SignElsewhere
+}
+
+var _ contract.Appealer = (*Wallet)(nil)
+
+// Wallet returns the holder at address, who signs elsewhere. A holder that is a contract has no wallet to sign with.
+func (c *Client) Wallet(address string, sign SignElsewhere) *Wallet {
+	return &Wallet{client: c, address: address, sign: sign}
+}
+
+// Appeal asks the reviewer to look at a case. The wallet is opened only for the holder of that case.
+func (w *Wallet) Appeal(ctx context.Context, id uint64, appeal contract.Fingerprint) error {
+	opened, err := w.client.Case(ctx, id)
+	if err != nil {
+		return err
+	}
+	if opened.Holder != w.address {
+		return fmt.Errorf("only the holder can appeal: case %d is about %s", id, opened.Holder)
+	}
+	return w.invoke(ctx, "appeal", u64Val(id), bytesVal(appeal[:]))
+}
+
+// invoke calls the rules contract. The wallet is asked for that call with nothing under it, and only the transaction
+// it was asked to sign is sent.
+func (w *Wallet) invoke(ctx context.Context, function string, args ...xdr.ScVal) error {
+	call, err := w.client.rulesCall(function, args...)
+	if err != nil {
+		return err
+	}
+	host := xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &call}
+	sequence, op, err := w.client.assemble(ctx, w.address, w.client.rules, function, host,
+		func(_ context.Context, approvals []xdr.SorobanAuthorizationEntry) error {
+			return onlySender(approvals, host)
+		})
+	if err != nil {
+		return err
+	}
+	tx, err := build(sequence, w.address, []txnbuild.Operation{op}, walletTime)
+	if err != nil {
+		return err
+	}
+	hash, err := tx.HashHex(network.TestNetworkPassphrase)
+	if err != nil {
+		return err
+	}
+	unsigned, err := tx.Base64()
+	if err != nil {
+		return err
+	}
+	signed, err := w.sign(ctx, unsigned)
+	if err != nil {
+		return fmt.Errorf("not signed, so nothing was sent: %w", err)
+	}
+	if !signedAsAsked(signed, hash) {
+		return ErrNotAsAsked
+	}
+	_, _, err = w.client.deliver(ctx, signed, hash)
+	return err
+}
+
+// signedAsAsked says whether the envelope is the transaction with this hash, with a signature on it. The hash covers
+// everything but the signatures, so nothing in it can have been changed.
+func signedAsAsked(envelope, hash string) bool {
+	parsed, err := txnbuild.TransactionFromXDR(envelope)
+	if err != nil {
+		return false
+	}
+	tx, ok := parsed.Transaction()
+	if !ok || len(tx.Signatures()) == 0 {
+		return false
+	}
+	got, err := tx.HashHex(network.TestNetworkPassphrase)
+	return err == nil && got == hash
+}

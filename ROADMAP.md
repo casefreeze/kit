@@ -29,6 +29,8 @@
       computer. With `setup` it is how officers are changed (27 December 2026)
 - [x] 2.17 A deleted trustline under an open case is no longer counted as a complete freeze: `watch` reports it,
       `revoke` says so, and so do `confirm`, `release` and `decide` (28 December 2026)
+- [x] 2.18 A holder can appeal from a browser wallet: the kit hands out the unsigned appeal and sends it only if what
+      comes back is that same transaction, signed (31 December 2026)
 
 ## Next
 
