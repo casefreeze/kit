@@ -87,6 +87,7 @@ casefreeze appeal --contract C... --case 1 --appeal appeal.txt
 A program can let a holder appeal **from their own wallet**, so that their secret key stays where it is:
 `client.Wallet(address, sign).Appeal(...)` hands `sign` the unsigned transaction and sends it only if what comes back is
 that same transaction, signed.
+The release below works the same way, with `ReleaseExpired` and `ReleaseUnanswered`.
 
 **When the time has run out**, nothing lifts the freeze by itself, but anyone can. This works when no order came in
 time, and when the reviewer did not answer your appeal in time:

@@ -160,3 +160,41 @@ func TestAWalletIsNotOpenedForAThingThatIsNotAToken(t *testing.T) {
 		t.Error("something was sent")
 	}
 }
+
+func TestAWalletReleasesACaseWhoseTimeRanOut(t *testing.T) {
+	holder := keypair.MustRandom()
+	client, server := reads(t, map[string]xdr.ScVal{"release_expired": fakerpc.Void(), "release_unanswered": fakerpc.Void()})
+	server.Accounts[holder.Address()] = true
+	// The real network asks for no approval: anyone may release.
+	server.Approvals = func(xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry { return nil }
+	wallet := client.Wallet(holder.Address(), signing(holder))
+	for i, tt := range []struct {
+		function string
+		release  func(context.Context, string, uint64) error
+	}{{"release_expired", wallet.ReleaseExpired}, {"release_unanswered", wallet.ReleaseUnanswered}} {
+		if err := tt.release(ctx, holder.Address(), 3); err != nil {
+			t.Fatal(err)
+		}
+		if len(server.Sent) != i+1 {
+			t.Fatalf("%d transactions sent", len(server.Sent))
+		}
+		call := server.Sent[i].Operations()[0].Body.MustInvokeHostFunctionOp().HostFunction.MustInvokeContract()
+		from := server.Sent[i].SourceAccount().ToAccountId().Address()
+		if string(call.FunctionName) != tt.function || uint64(call.Args[0].MustU64()) != 3 || from != holder.Address() {
+			t.Errorf("sent %s from %s", call.FunctionName, from)
+		}
+	}
+}
+
+func TestAWalletPaysOnlyFromItsOwnAccount(t *testing.T) {
+	holder, client, server := appealing(t)
+	wallet := client.Wallet(holder.Address(), notAsked(t))
+	for _, release := range []func(context.Context, string, uint64) error{wallet.ReleaseExpired, wallet.ReleaseUnanswered} {
+		if err := release(ctx, keypair.MustRandom().Address(), 1); err == nil || !strings.Contains(err.Error(), "its own account") {
+			t.Errorf("got %v", err)
+		}
+	}
+	if len(server.Sent) != 0 {
+		t.Error("something was sent")
+	}
+}

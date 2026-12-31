@@ -30,7 +30,7 @@
 - [x] 2.17 A deleted trustline under an open case is no longer counted as a complete freeze: `watch` reports it,
       `revoke` says so, and so do `confirm`, `release` and `decide` (28 December 2026)
 - [x] 2.18 A holder can appeal from a browser wallet: the kit hands out the unsigned appeal and sends it only if what
-      comes back is that same transaction, signed. A wallet can also accept a token (31 December 2026)
+      comes back is that same transaction, signed. A wallet can also accept a token, and send the release of a case whose time has run out (31 December 2026)
 
 ## Next
 

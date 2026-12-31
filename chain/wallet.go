@@ -22,14 +22,18 @@ var ErrNotAsAsked = errors.New("the wallet did not return the signed transaction
 // the unsigned envelope and returns it signed, both in base64.
 type SignElsewhere func(ctx context.Context, unsigned string) (string, error)
 
-// Wallet makes a holder's calls for a holder whose key stays in their wallet.
+// Wallet makes a holder's calls for a holder whose key stays in their wallet: the appeal, and the release of a case
+// whose time has run out.
 type Wallet struct {
 	client  *Client
 	address string
 	sign    SignElsewhere
 }
 
-var _ contract.Appealer = (*Wallet)(nil)
+var (
+	_ contract.Appealer     = (*Wallet)(nil)
+	_ contract.LateReleaser = (*Wallet)(nil)
+)
 
 // Wallet returns the holder at address, who signs elsewhere. A holder that is a contract has no wallet to sign with.
 func (c *Client) Wallet(address string, sign SignElsewhere) *Wallet {
@@ -46,6 +50,24 @@ func (w *Wallet) Appeal(ctx context.Context, id uint64, appeal contract.Fingerpr
 		return fmt.Errorf("only the holder can appeal: case %d is about %s", id, opened.Holder)
 	}
 	return w.invoke(ctx, "appeal", u64Val(id), bytesVal(appeal[:]))
+}
+
+// ReleaseExpired lifts a freeze that got no order in time. Anyone may; here the wallet's own account sends it and
+// pays the fee, so payer has to be that account.
+func (w *Wallet) ReleaseExpired(ctx context.Context, payer string, id uint64) error {
+	return w.release(ctx, payer, "release_expired", id)
+}
+
+// ReleaseUnanswered lifts a freeze whose appeal got no answer in time. payer is as for ReleaseExpired.
+func (w *Wallet) ReleaseUnanswered(ctx context.Context, payer string, id uint64) error {
+	return w.release(ctx, payer, "release_unanswered", id)
+}
+
+func (w *Wallet) release(ctx context.Context, payer, function string, id uint64) error {
+	if payer != w.address {
+		return fmt.Errorf("a wallet can only pay from its own account, %s", w.address)
+	}
+	return w.invoke(ctx, function, u64Val(id))
 }
 
 // Accept lets the holder be given a token, by opening their trustline for it.
