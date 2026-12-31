@@ -133,3 +133,30 @@ func TestAWalletIsNeverAskedForMoreThanTheAppeal(t *testing.T) {
 		t.Error("something was sent")
 	}
 }
+
+func TestAWalletAcceptsAToken(t *testing.T) {
+	holder, client, server := appealing(t)
+	issuer := keypair.MustRandom().Address()
+	if err := client.Wallet(holder.Address(), signing(holder)).Accept(ctx, "FAIR", issuer); err != nil {
+		t.Fatal(err)
+	}
+	if len(server.Sent) != 1 || len(server.Sent[0].Operations()) != 1 {
+		t.Fatalf("%d transactions sent", len(server.Sent))
+	}
+	change, ok := server.Sent[0].Operations()[0].Body.GetChangeTrustOp()
+	asset := change.Line.ToAsset()
+	from := server.Sent[0].SourceAccount().ToAccountId().Address()
+	if !ok || from != holder.Address() || asset.GetIssuer() != issuer {
+		t.Errorf("sent %v from %s", server.Sent[0].Operations()[0].Body.Type, from)
+	}
+}
+
+func TestAWalletIsNotOpenedForAThingThatIsNotAToken(t *testing.T) {
+	holder, client, server := appealing(t)
+	if err := client.Wallet(holder.Address(), notAsked(t)).Accept(ctx, "FAIR", "nobody"); err == nil {
+		t.Error("accepted")
+	}
+	if len(server.Sent) != 0 {
+		t.Error("something was sent")
+	}
+}

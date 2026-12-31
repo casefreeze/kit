@@ -48,6 +48,23 @@ func (w *Wallet) Appeal(ctx context.Context, id uint64, appeal contract.Fingerpr
 	return w.invoke(ctx, "appeal", u64Val(id), bytesVal(appeal[:]))
 }
 
+// Accept lets the holder be given a token, by opening their trustline for it.
+func (w *Wallet) Accept(ctx context.Context, code, issuer string) error {
+	line, err := txnbuild.CreditAsset{Code: code, Issuer: issuer}.ToChangeTrustAsset()
+	if err != nil {
+		return fmt.Errorf("%s:%s is not a token: %w", code, issuer, err)
+	}
+	accept := &txnbuild.ChangeTrust{Line: line}
+	if err := accept.Validate(); err != nil {
+		return fmt.Errorf("%s:%s is not a token: %w", code, issuer, err)
+	}
+	_, sequence, err := w.client.account(ctx, w.address)
+	if err != nil {
+		return err
+	}
+	return w.send(ctx, sequence, accept)
+}
+
 // invoke calls the rules contract. The wallet is asked for that call with nothing under it, and only the transaction
 // it was asked to sign is sent.
 func (w *Wallet) invoke(ctx context.Context, function string, args ...xdr.ScVal) error {
@@ -63,6 +80,11 @@ func (w *Wallet) invoke(ctx context.Context, function string, args ...xdr.ScVal)
 	if err != nil {
 		return err
 	}
+	return w.send(ctx, sequence, op)
+}
+
+// send opens the wallet on one operation, and sends it only if what comes back is that transaction, signed.
+func (w *Wallet) send(ctx context.Context, sequence int64, op txnbuild.Operation) error {
 	tx, err := build(sequence, w.address, []txnbuild.Operation{op}, walletTime)
 	if err != nil {
 		return err
