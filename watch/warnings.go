@@ -14,7 +14,7 @@ const (
 	// Bypassed: the case is open but the holder's trustline is authorized. How it came to be so is not
 	// read: the issuer's own key can do it, and so can a holder who adds a new trustline.
 	Bypassed Warning = "can send"
-	// Incomplete: the second step was not sent, so offers the holder already had can still be taken.
+	// Incomplete: the second step was not sent, so offers the holder already had can still be taken, and pooled tokens bought.
 	Incomplete Warning = "incomplete"
 	// NoTrustline: the case is open but the holder's trustline is gone. They can add it again, and unless the
 	// issuer approves new trustlines the new one is not frozen.

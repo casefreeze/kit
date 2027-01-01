@@ -7,7 +7,7 @@ type State int
 const (
 	// Authorized: the holder can send, receive and trade.
 	Authorized State = iota
-	// Limited: the holder cannot send, but offers they already made can still be taken.
+	// Limited: the holder cannot send, but offers they already made can still be taken, and pooled tokens bought.
 	// A freeze through the asset contract leaves this state.
 	Limited
 	// Revoked: frozen completely. A full revoke by the issuer's key leaves this state.

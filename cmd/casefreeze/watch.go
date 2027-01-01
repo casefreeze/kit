@@ -11,7 +11,7 @@ import (
 var meaning = map[watch.Warning]string{
 	watch.Bypassed:      "The case is open, but the holder's trustline is authorized, so the holder can send.\n      If the case still stands, an officer can apply it again with the contract's refreeze,\n      which the kit has no command for: its README shows the call.",
 	watch.NoTrustline:   "The case is open, but the holder has deleted the trustline. If they add it again, the new one\n      may not be frozen.",
-	watch.Incomplete:    "The holder cannot send, but any offers they made earlier can still be taken.\n      The issuer's key has to send a full revoke (casefreeze revoke).",
+	watch.Incomplete:    "The holder cannot send, but any offers they made earlier can still be taken, and tokens they\n      put in a liquidity pool can still be bought. The issuer's key has to send a full revoke (casefreeze revoke).",
 	watch.Expired:       "No order arrived in time. The holder stays frozen until someone releases them, which anyone\n      can do (casefreeze release-late).",
 	watch.AppealWaiting: "The holder appealed and the reviewer has not answered.",
 	watch.AnswerOverdue: "The reviewer did not answer in time. Anyone can now release the holder\n      (casefreeze release-late).",

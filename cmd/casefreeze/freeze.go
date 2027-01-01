@@ -132,7 +132,7 @@ func report(out, errs io.Writer, rules string, request freeze.Request, result fr
 		issuerKey, rules, request.Holder)
 	switch {
 	case result.State == trustline.Limited:
-		fmt.Fprint(out, "NOT complete: any offers the holder made earlier can still be taken.\n")
+		fmt.Fprint(out, "NOT complete: any offers the holder made earlier can still be taken, and tokens they\nput in a liquidity pool can still be bought.\n")
 		if result.Deletable {
 			fmt.Fprint(out, "The trustline is empty, so the holder can also delete it, and the freeze with it.\n")
 		}

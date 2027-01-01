@@ -77,7 +77,7 @@ func inWords(s casework.Standing) string {
 		return "The holder cannot use this token, and no case says why. The issuer did this itself, or has not\n" +
 			"approved the holder yet. Ask the issuer: there is no case to appeal."
 	case s.State == trustline.Limited:
-		return "FROZEN: the holder can neither send nor receive this token. Offers they made earlier can still be taken."
+		return "FROZEN: the holder can neither send nor receive this token. Offers they made earlier can still be taken, and tokens they put in a liquidity pool can still be bought."
 	default:
 		return "FROZEN: the holder can neither send nor receive this token."
 	}

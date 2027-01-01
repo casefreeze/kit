@@ -249,6 +249,13 @@ What it will not do:
 - `revoke` a holder who has no open case. That would freeze them outside the rules.
 - Sign anything but the exact call it built, or pay more than 200 XLM in fees for one call.
 
+### Tokens in a liquidity pool
+
+Until the second step is sent, tokens the holder put in a liquidity pool can still be bought from it, and the holder
+can take their share out. The second step takes them out of the pool and leaves their tokens waiting where they cannot
+claim them while the case stands. Run on testnet on 1 January 2027 by `scripts/testnet-pool.sh`:
+[what happened](https://github.com/casefreeze/contracts/blob/main/docs/LIQUIDITY_POOLS.md).
+
 ## After the freeze: `confirm`, `release`, `decide`
 
 ```sh
@@ -452,7 +459,7 @@ go run ./cmd/casefreeze watch --contract <rules contract address>
 ```
 
 Output on 28 December 2026 for the seven cases `scripts/testnet-watch.sh` made on testnet the day before (holder
-addresses shortened here):
+addresses shortened here). The line under "incomplete" now names liquidity pools too:
 
 ```text
 cases: 7, open: 6, needing attention: 5
@@ -565,6 +572,7 @@ scripts/testnet-empty-line.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-handback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-pool.sh path/to/casefreeze.wasm path/to/casefreeze-binary     # needs Go too
 ```
 
 ## Limits
@@ -577,7 +585,8 @@ scripts/testnet-handback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 - `setup` uploads whatever contract file you give it. Build it yourself from the source.
 - It needs a contract that has the `config` call. Older testnet deployments do not.
 - Keys sit in environment variables. There is no hardware wallet or multisignature support.
-- Between the two steps of a freeze there are a few seconds in which an old offer can still be taken.
+- Between the two steps of a freeze there are a few seconds in which an old offer can still be taken, and pooled
+  tokens bought.
 
 ## Plan
 

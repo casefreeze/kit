@@ -34,6 +34,8 @@
 - [x] 2.19 The full revoke of an empty trustline also leaves 0.0000001 of the token on it, so the holder cannot delete
       the line and the freeze with it. A freeze that leaves the line empty is not counted as complete (unit tests and
       testnet, 1 January 2027)
+- [x] 2.20 Say that a freeze without the second step leaves tokens in a liquidity pool for sale, and check on testnet
+      that the second step takes the holder out of the pool: `scripts/testnet-pool.sh` (1 January 2027)
 
 ## Next
 
