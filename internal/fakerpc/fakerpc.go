@@ -43,8 +43,9 @@ type Server struct {
 	Approvals func(call xdr.InvokeContractArgs) []xdr.SorobanAuthorizationEntry
 	// DeployApprovals does the same for creating a contract.
 	DeployApprovals func(function xdr.HostFunction) []xdr.SorobanAuthorizationEntry
-	// Fee is the resource fee every simulation quotes.
-	Fee int64
+	// Fee is the resource fee every simulation quotes, and Resources what it says a transaction uses.
+	Fee       int64
+	Resources xdr.SorobanTransactionData
 	// SendStatus answers sendTransaction, and FinalStatus getTransaction. Empty FinalStatus makes
 	// getTransaction fail.
 	SendStatus, FinalStatus string
@@ -212,7 +213,7 @@ func (s *Server) simulated(value xdr.ScVal, entries []xdr.SorobanAuthorizationEn
 		}
 		approvals = append(approvals, encodedEntry)
 	}
-	data, err := xdr.MarshalBase64(xdr.SorobanTransactionData{})
+	data, err := xdr.MarshalBase64(s.Resources)
 	if err != nil {
 		return nil, err
 	}

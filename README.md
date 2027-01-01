@@ -571,7 +571,9 @@ scripts/testnet-handback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 
 - `watch` reads every case ever opened, one at a time. This will be slow with many cases. `status` reads back from the
   newest until it has all of the holder's open cases.
-- Reading a case whose storage has been archived is not tested.
+- A case is stored for 90 days from its last change, and there is no command to renew one. The kit passes on the
+  instruction to restore an archived case, tested against a stand-in server; it has not been run against a case
+  really archived on a network.
 - `setup` uploads whatever contract file you give it. Build it yourself from the source.
 - It needs a contract that has the `config` call. Older testnet deployments do not.
 - Keys sit in environment variables. There is no hardware wallet or multisignature support.

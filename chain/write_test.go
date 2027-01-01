@@ -2,6 +2,7 @@ package chain
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -297,5 +298,22 @@ func TestTheTokensErrorsAreNotReadAsTheContracts(t *testing.T) {
 	}
 	if err := client.refusal(ctx, fakerpc.Token, "authorized", message); errors.Is(err, contract.ErrTooSoon) {
 		t.Errorf("from the token: %v", err)
+	}
+}
+
+// An archived case is brought back by the same transaction that uses it. The server says which entries
+// those are, and the kit has to send that as it is, or the call fails on chain.
+func TestWhatHasToBeRestoredIsSent(t *testing.T) {
+	one, _, client, server := writing(t)
+	archived := []xdr.Uint32{0, 2}
+	server.Resources.Ext = xdr.SorobanTransactionDataExt{
+		V: 1, ResourceExt: &xdr.SorobanResourcesExtV0{ArchivedSorobanEntries: archived},
+	}
+	if _, err := client.Writer(one).Freeze(ctx, one.Address(), fakerpc.Holder, reason); err != nil {
+		t.Fatal(err)
+	}
+	sent := server.Sent[0].V1.Tx.Ext.SorobanData
+	if sent == nil || sent.Ext.ResourceExt == nil || !slices.Equal(sent.Ext.ResourceExt.ArchivedSorobanEntries, archived) {
+		t.Errorf("sent %+v, want the entries the server said to restore", sent)
 	}
 }
