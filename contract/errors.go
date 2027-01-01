@@ -29,6 +29,7 @@ const (
 	ErrCleared
 	ErrAnswerTooLate
 	ErrAnswerNotLate
+	ErrNotTheIssuer
 )
 
 var reasons = map[Error]string{
@@ -51,6 +52,7 @@ var reasons = map[Error]string{
 	ErrCleared:              "the holder's last appeal was accepted or never answered, so for now only a court order can freeze them",
 	ErrAnswerTooLate:        "the time to answer the appeal has passed; it can still be accepted, but the freeze cannot be upheld",
 	ErrAnswerNotLate:        "no appeal on this case is past its time to be answered",
+	ErrNotTheIssuer:         "the admin role goes back only to the account that issued the token",
 }
 
 func (e Error) Error() string {

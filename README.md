@@ -379,8 +379,9 @@ casefreeze approve --contract C... --request back.txt --asset CODE:ISSUER --sign
 casefreeze submit --contract C... --request back.txt
 ```
 
-- **It goes to the token's own issuer and nowhere else.** The contract itself would take any address, and a wrong one
-  could never be undone, so the kit has no option for it and will not sign for another.
+- **It goes to the token's own issuer and nowhere else.** A wrong address could never be undone, so the kit has no
+  option for another and will not sign for one. A contract built from the source since 1 January 2027 refuses one too;
+  a contract deployed before then takes any address.
 - It is refused when nobody can sign for the issuer's account: the token would be out of everyone's reach for good.
   An issuer that locks its account can therefore never change its officers.
 - Each signature is good for about three days. The reviewer can use [a spare key](#a-spare-key-for-the-reviewer).

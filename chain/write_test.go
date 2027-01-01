@@ -273,7 +273,7 @@ func TestFullRevokeOfAnEmptyLineAlsoPaysOntoIt(t *testing.T) {
 
 func TestEveryContractErrorHasItsOwnWords(t *testing.T) {
 	seen := map[string]bool{}
-	for code := contract.ErrBadSetup; code <= contract.ErrAnswerNotLate; code++ {
+	for code := contract.ErrBadSetup; code <= contract.ErrNotTheIssuer; code++ {
 		if code >= 15 && code <= 18 {
 			continue // the contract no longer has these
 		}
