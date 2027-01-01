@@ -547,7 +547,7 @@ internal/fakerpc/ a stand-in RPC server for tests
 
 ## Checking it
 
-All the testnet checks named here were run again against the current contract on 27 December 2026.
+All the testnet checks named here were run again against the current contract on 1 January 2027.
 
 ```sh
 go test ./...
