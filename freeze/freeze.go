@@ -59,6 +59,8 @@ var (
 	ErrNoOpenCase = errors.New("the holder has no open case; revoking now would freeze them outside the rules")
 	ErrDeletable  = errors.New("the holder is fully revoked, but their trustline is empty, so they can delete it, " +
 		"and the freeze with it")
+	// ErrUnread means the revoke went through and only the look afterwards failed.
+	ErrUnread = errors.New("the revoke was sent and accepted, but the result could not be read")
 )
 
 // Run opens a case and, when revoker is given, sends the second step. A non-zero Result.Case with an
@@ -104,8 +106,11 @@ func Run(ctx context.Context, chain Chain, officers contract.Freezer, revoker Re
 	}
 	if revoker != nil && !now.Complete() {
 		now, err = revokeAndCheck(ctx, chain, revoker, req.Holder, now)
-		if err != nil {
-			err = fmt.Errorf("the case is open, but the second step failed: %w", err)
+		switch {
+		case errors.Is(err, ErrUnread):
+			err = fmt.Errorf("the case is open; %w", err)
+		case err != nil:
+			err = fmt.Errorf("the case is open, but the second step did not finish: %w", err)
 		}
 	}
 	result.State, result.Deletable = now.State, now.Deletable
@@ -159,7 +164,7 @@ func revokeAndCheck(ctx context.Context, chain Chain, revoker Revoker, holder st
 	}
 	after, err := look(ctx, chain, holder)
 	if err != nil {
-		return before, err
+		return before, fmt.Errorf("%w (%v)", ErrUnread, err)
 	}
 	if after.State != trustline.Revoked {
 		return after, errors.New("the revoke was sent but the holder is still not fully frozen")

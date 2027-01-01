@@ -202,7 +202,8 @@ Keys are never taken on the command line, where shells keep a history, and never
 
 `freeze` sends the second step itself when the issuer's key is there. When it is not, it says the freeze is **not
 complete** and gives the `revoke` command for whoever holds that key. It exits 0 when complete, 1 when the case is
-open but not complete, and 2 when it failed, with the reason.
+open but not complete, and 2 when it failed, with the reason. When it cannot tell whether the second step went through,
+it says **not confirmed** and does not guess.
 
 ### An empty trustline
 
@@ -577,6 +578,9 @@ scripts/testnet-pool.sh path/to/casefreeze.wasm path/to/casefreeze-binary     # 
 
 ## Limits
 
+- "Frozen completely" is about the account's own line for the token. Tokens the holder put elsewhere before the freeze,
+  such as a claimable balance that names a second person, are not reached
+  ([what is not guaranteed](https://github.com/casefreeze/contracts/blob/main/docs/GUARANTEES.md)).
 - `watch` reads every case ever opened, one at a time. This will be slow with many cases. `status` reads back from the
   newest until it has all of the holder's open cases.
 - A case is stored for 90 days from its last change, and there is no command to renew one. The kit passes on the

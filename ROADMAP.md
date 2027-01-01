@@ -38,6 +38,8 @@
       that the second step takes the holder out of the pool: `scripts/testnet-pool.sh` (1 January 2027)
 - [x] 2.21 Closing one of several cases no longer says the holder stays frozen when they can send, or when the second
       step is missing (unit tests, 1 January 2027)
+- [x] 2.22 A second step that may have gone through is reported as "not confirmed", not as missing (unit tests,
+      1 January 2027)
 
 ## Next
 

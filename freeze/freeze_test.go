@@ -18,6 +18,7 @@ type world struct {
 	freezeErr, revokeErr        error
 	openErr                     error
 	stateErrAfterFreeze         error
+	stateErrAfterRevoke         error
 	revokeDoesNothing, contract bool
 	deletedAfterFreeze          bool
 	empty, paymentFails         bool
@@ -28,6 +29,9 @@ var errBroken = errors.New("broken")
 func (w *world) Trustline(context.Context, string) (trustline.State, error) {
 	if w.frozen+w.ordered > 0 && w.stateErrAfterFreeze != nil {
 		return 0, w.stateErrAfterFreeze
+	}
+	if w.revoked > 0 && w.stateErrAfterRevoke != nil {
+		return 0, w.stateErrAfterRevoke
 	}
 	return w.state, nil
 }
@@ -238,5 +242,17 @@ func TestFinishSendsAgainForAnEmptyLine(t *testing.T) {
 	w = &world{state: trustline.Revoked, open: 1}
 	if sent, err := Finish(ctx, w, w, "holder"); sent || err != nil || w.revoked != 0 {
 		t.Errorf("a line that holds something: sent %v, %v", sent, err)
+	}
+}
+
+// When the revoke went through and only the look afterwards failed, that is what has to be said.
+func TestARevokeThatCouldNotBeReadBackSaysSo(t *testing.T) {
+	w := &world{stateErrAfterRevoke: errBroken}
+	if _, err := Run(ctx, w, w, w, request()); !errors.Is(err, ErrUnread) || w.revoked != 1 {
+		t.Errorf("run: %v, %d revokes", err, w.revoked)
+	}
+	w = &world{open: 1, state: trustline.Limited, stateErrAfterRevoke: errBroken}
+	if _, err := Finish(ctx, w, w, "holder"); !errors.Is(err, ErrUnread) || w.revoked != 1 {
+		t.Errorf("finish: %v, %d revokes", err, w.revoked)
 	}
 }

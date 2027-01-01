@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/casefreeze/kit/casework"
+	"github.com/casefreeze/kit/chain"
+	"github.com/casefreeze/kit/freeze"
 	"github.com/casefreeze/kit/internal/fakerpc"
 	"github.com/casefreeze/kit/trustline"
 	"github.com/stellar/go-stellar-sdk/keypair"
@@ -198,4 +200,30 @@ func TestACaseWithAnEmptyLineIsNotSaidToBeFrozen(t *testing.T) {
 		code := standing(&out, &problems, fakerpc.Rules, target, after, nil)
 		says(t, code, out.String(), problems.String(), exitIncomplete, "the holder can delete it", "casefreeze revoke")
 	}
+}
+
+// Offers and pooled tokens are only said to be exposed when that is known.
+func TestARevokeThatMayHaveGoneThroughIsNotSaidToBeMissing(t *testing.T) {
+	for _, err := range []error{freeze.ErrUnread, chain.ErrUnconfirmed} {
+		var out, problems strings.Builder
+		code := report(&out, &problems, fakerpc.Rules, freeze.Request{Holder: fakerpc.Holder},
+			freeze.Result{Case: 1, State: trustline.Limited}, err)
+		says(t, code, out.String(), problems.String(), exitIncomplete, "NOT confirmed", "casefreeze revoke")
+		if strings.Contains(out.String(), "can still be taken") {
+			t.Errorf("%v: said as if it were known\n%s", err, out.String())
+		}
+	}
+}
+
+// The revoke went through here, so this is something left to do and not a failure.
+func TestRevokeThatLeavesTheLineEmptyIsNotAFailure(t *testing.T) {
+	s := freezing(t)
+	s.open, s.server.Lines[fakerpc.Holder] = 1, 2
+	s.server.OnSend = func(op xdr.Operation) {
+		if op.Body.Type == xdr.OperationTypeSetTrustLineFlags {
+			s.server.Lines[fakerpc.Holder] = 0
+		}
+	}
+	code, out, errs := s.run("revoke")
+	says(t, code, out, errs, exitIncomplete, "can delete it")
 }

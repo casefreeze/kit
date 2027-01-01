@@ -131,6 +131,9 @@ func report(out, errs io.Writer, rules string, request freeze.Request, result fr
 	finish := fmt.Sprintf("with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
 		issuerKey, rules, request.Holder)
 	switch {
+	case errors.Is(err, freeze.ErrUnread) || errors.Is(err, chain.ErrUnconfirmed):
+		// The state in the result is the one from before the revoke, so nothing is claimed from it.
+		fmt.Fprint(out, "NOT confirmed: the second step may have gone through. This checks, and sends it only if needed, "+finish)
 	case result.State == trustline.Limited:
 		fmt.Fprint(out, "NOT complete: any offers the holder made earlier can still be taken, and tokens they\nput in a liquidity pool can still be bought.\n")
 		if result.Deletable {
@@ -173,6 +176,10 @@ func runRevoke(ctx context.Context, args []string, out, errs io.Writer) int {
 		return fail(fmt.Errorf("set %s to the issuer's secret key", issuerKey))
 	}
 	sent, err := freeze.Finish(ctx, client, second, *holder)
+	if errors.Is(err, freeze.ErrUnread) || errors.Is(err, freeze.ErrDeletable) {
+		fmt.Fprintf(errs, "casefreeze: %v\n", err)
+		return exitIncomplete
+	}
 	if err != nil {
 		return fail(err)
 	}
