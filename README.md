@@ -581,6 +581,8 @@ scripts/testnet-pool.sh path/to/casefreeze.wasm path/to/casefreeze-binary     # 
 - "Frozen completely" is about the account's own line for the token. Tokens the holder put elsewhere before the freeze,
   such as a claimable balance that names a second person, are not reached
   ([what is not guaranteed](https://github.com/casefreeze/contracts/blob/main/docs/GUARANTEES.md)).
+- Closing the last case authorizes the account again, even if the issuer stopped it with its own key for a separate
+  reason while the case was open. The contract cannot tell the two apart, so the issuer has to stop it again.
 - `watch` reads every case ever opened, one at a time. This will be slow with many cases. `status` reads back from the
   newest until it has all of the holder's open cases.
 - A case is stored for 90 days from its last change, and there is no command to renew one. The kit passes on the
