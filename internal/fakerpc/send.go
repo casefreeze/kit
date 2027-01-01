@@ -87,9 +87,14 @@ func (s *Server) send(envelope string) (any, error) {
 			}
 		}
 	}
+	if s.Refuses != nil && s.Refuses(tx.Operations()) {
+		return map[string]any{"status": "ERROR", "hash": "00"}, nil
+	}
 	s.Sent = append(s.Sent, tx)
 	if s.SendStatus == "PENDING" && s.FinalStatus == "SUCCESS" && s.OnSend != nil {
-		s.OnSend(op)
+		for _, each := range tx.Operations() {
+			s.OnSend(each)
+		}
 	}
 	return map[string]any{"status": s.SendStatus, "hash": "00"}, nil
 }

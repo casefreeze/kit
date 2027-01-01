@@ -225,6 +225,52 @@ func TestFullRevokeClearsBothFlags(t *testing.T) {
 	}
 }
 
+// An empty line can be deleted, and the freeze with it, so the revoke leaves the smallest amount on it.
+func TestFullRevokeOfAnEmptyLineAlsoPaysOntoIt(t *testing.T) {
+	issuer := keypair.MustRandom()
+	_, _, client, server := writing(t)
+	server.Call = func(_, function string, _ []xdr.ScVal) (xdr.ScVal, string) {
+		if function == "name" {
+			return fakerpc.Text("FAIR:" + issuer.Address()), ""
+		}
+		return fakerpc.Struct(fakerpc.Config()), ""
+	}
+	server.Accounts[issuer.Address()] = true
+	server.Lines[fakerpc.Holder] = 2
+
+	if err := client.FullRevoke(ctx, issuer, fakerpc.Holder); err != nil {
+		t.Fatal(err)
+	}
+	ops := server.Sent[0].Operations()
+	if len(server.Sent) != 1 || len(ops) != 4 {
+		t.Fatalf("%d transactions, %d operations", len(server.Sent), len(ops))
+	}
+	// Revoke first, which removes the offers, then allow, pay one unit and revoke.
+	for i, want := range map[int][2]xdr.Uint32{0: {3, 0}, 1: {0, 1}, 3: {3, 0}} {
+		flags := ops[i].Body.MustSetTrustLineFlagsOp()
+		if flags.ClearFlags != want[0] || flags.SetFlags != want[1] {
+			t.Errorf("operation %d: clear %d, set %d", i, flags.ClearFlags, flags.SetFlags)
+		}
+	}
+	payment := ops[2].Body.MustPaymentOp()
+	if payment.Destination.Address() != fakerpc.Holder || payment.Amount != 1 {
+		t.Errorf("paid %d to %s", payment.Amount, payment.Destination.Address())
+	}
+
+	// A line that holds something cannot be deleted, so nothing is paid.
+	server.Sent, server.Balances[fakerpc.Holder] = nil, 5
+	if err := client.FullRevoke(ctx, issuer, fakerpc.Holder); err != nil || len(server.Sent[0].Operations()) != 1 {
+		t.Errorf("a line with a balance: %v, %v", err, server.Sent)
+	}
+
+	// If the network will not take the payment, the holder is still revoked.
+	server.Sent, server.Balances[fakerpc.Holder] = nil, 0
+	server.Refuses = func(ops []xdr.Operation) bool { return len(ops) > 1 }
+	if err := client.FullRevoke(ctx, issuer, fakerpc.Holder); err != nil || len(server.Sent) != 1 || len(server.Sent[0].Operations()) != 1 {
+		t.Errorf("after a refusal: %v, %d sent", err, len(server.Sent))
+	}
+}
+
 func TestEveryContractErrorHasItsOwnWords(t *testing.T) {
 	seen := map[string]bool{}
 	for code := contract.ErrBadSetup; code <= contract.ErrAnswerNotLate; code++ {

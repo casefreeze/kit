@@ -27,6 +27,19 @@ func (c *Client) Trustline(ctx context.Context, holder string) (trustline.State,
 	return stateOf(xdr.TrustLineFlags(line.Flags)), nil
 }
 
+// Deletable says whether the holder could delete their trustline, and a freeze with it: an account
+// whose line holds nothing. A contract has no line to delete.
+func (c *Client) Deletable(ctx context.Context, holder string) (bool, error) {
+	if strkey.IsValidContractAddress(holder) {
+		return false, nil
+	}
+	line, err := c.line(ctx, holder)
+	if err != nil || line == nil {
+		return false, err
+	}
+	return line.Balance == 0, nil
+}
+
 // TokenCode is the token's asset code.
 func (c *Client) TokenCode(ctx context.Context) (string, error) {
 	code, _, err := c.codeAndIssuer(ctx)

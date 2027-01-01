@@ -19,6 +19,8 @@ type Chain interface {
 	Case(ctx context.Context, id uint64) (contract.Case, error)
 	OpenCases(ctx context.Context, holder string) (uint32, error)
 	Trustline(ctx context.Context, holder string) (trustline.State, error)
+	// Deletable says whether the holder's trustline is empty, so that they can delete it.
+	Deletable(ctx context.Context, holder string) (bool, error)
 }
 
 // Target is a case, and the holder the caller believes it is about.
@@ -35,6 +37,8 @@ type After struct {
 	Open uint32
 	// State is the holder's trustline.
 	State trustline.State
+	// Deletable says the trustline is empty, so the holder could delete it, and any freeze with it.
+	Deletable bool
 }
 
 var (
@@ -111,6 +115,9 @@ func look(ctx context.Context, chain Chain, target Target) (After, error) {
 		return unread(err)
 	}
 	if after.State, err = chain.Trustline(ctx, target.Holder); err != nil {
+		return unread(err)
+	}
+	if after.Deletable, err = chain.Deletable(ctx, target.Holder); err != nil {
 		return unread(err)
 	}
 	return after, nil

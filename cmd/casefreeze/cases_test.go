@@ -25,7 +25,7 @@ func liveCase(t *testing.T) *live {
 	l := &live{bench: freezing(t), second: keypair.MustRandom(), reviewer: keypair.MustRandom()}
 	l.server.Accounts[l.second.Address()] = true
 	l.server.Accounts[l.reviewer.Address()] = true
-	l.server.Lines[fakerpc.Holder] = 0
+	l.server.Lines[fakerpc.Holder], l.server.Balances[fakerpc.Holder] = 0, 100
 	l.open = 1
 
 	reason, err := fingerprintOf(l.reason)

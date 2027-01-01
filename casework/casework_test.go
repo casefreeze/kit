@@ -22,6 +22,7 @@ type stand struct {
 	calls   []string
 	refuses error
 	lost    string // the read that fails once a call has gone through
+	empty   bool   // the holder's trustline holds nothing
 }
 
 func open() *stand {
@@ -40,6 +41,9 @@ func (s *stand) OpenCases(context.Context, string) (uint32, error) {
 }
 func (s *stand) Trustline(context.Context, string) (trustline.State, error) {
 	return trustline.Revoked, s.fail("trustline")
+}
+func (s *stand) Deletable(context.Context, string) (bool, error) {
+	return s.empty, s.fail("deletable")
 }
 func (s *stand) call(name string) error {
 	if s.refuses != nil {
@@ -81,6 +85,16 @@ func TestEachActionReportsHowThingsStand(t *testing.T) {
 	}
 }
 
+func TestAnEmptyLineIsReportedAfterAnAction(t *testing.T) {
+	for name, act := range actions {
+		s := open()
+		s.empty = true
+		if after, err := act(s, about); err != nil || !after.Deletable {
+			t.Errorf("%s: %+v, %v", name, after, err)
+		}
+	}
+}
+
 func TestNothingIsSentForTheWrongCase(t *testing.T) {
 	for name, act := range actions {
 		s := open()
@@ -118,7 +132,7 @@ func TestARefusalIsPassedOn(t *testing.T) {
 
 // Once the call has gone through, a failed read must not look like a failed call.
 func TestAFailedLookAfterwardsSaysItWasDone(t *testing.T) {
-	for _, read := range []string{"case", "open", "trustline"} {
+	for _, read := range []string{"case", "open", "trustline", "deletable"} {
 		for name, act := range actions {
 			s := open()
 			s.lost = read

@@ -36,7 +36,8 @@ first, so the first run takes longest. On 27 December 2026 a run took three and 
 
 Very little happens by itself in [CaseFreeze](https://github.com/casefreeze/contracts). A freeze through Stellar's
 asset contract leaves the holder's sell offers open until the issuer also sends a full revoke. An unconfirmed freeze
-stays until somebody lifts it. An appeal waits until the reviewer answers. An issuer using its own key to go around
+stays until somebody lifts it. A holder with an empty trustline can delete it, and the freeze with it. An appeal waits
+until the reviewer answers. An issuer using its own key to go around
 the rules goes unnoticed unless somebody looks.
 
 ## Get it
@@ -203,6 +204,30 @@ Keys are never taken on the command line, where shells keep a history, and never
 complete** and gives the `revoke` command for whoever holds that key. It exits 0 when complete, 1 when the case is
 open but not complete, and 2 when it failed, with the reason.
 
+### An empty trustline
+
+A holder may delete an empty trustline, and the freeze goes with it. They can then add it back and use tokens they had
+put somewhere else before the freeze. So when the line holds nothing, the second step also pays **0.0000001 of the
+token** onto it, in the same transaction that revokes it. The network then refuses to delete the line.
+
+- The issuer's key makes the payment, so it creates 0.0000001 of the token, and the holder keeps it after a release.
+- It is only as good as the second step. Between the case and that step the holder can still delete the line, and a
+  line deleted before the freeze cannot be frozen at all.
+- If the network does not take the payment, the holder is still revoked and the command says **not complete**.
+- `watch` does not yet say that a frozen holder's line is empty.
+- It is in the program built from this folder. The released v0.1.0 does not do it.
+
+Run on testnet on 1 January 2027 by `scripts/testnet-empty-line.sh`, with a holder who had put their 100 tokens in a
+claimable balance and then filled their small line with an offer to buy:
+
+| What was done | Result |
+|---|---|
+| `freeze` with the issuer key | the offer gone, 0.0000001 on the line, complete |
+| the holder deletes the line, alone or to add it back, claim and pay in one transaction | refused by the network |
+| `freeze` without the issuer key, on a second holder | not complete, and says the line can be deleted |
+| `revoke` for that holder | 0.0000001 on the line, the same escape refused |
+| two officers release the first holder, who claims the parked tokens | worked |
+
 Run on testnet on 26 December 2026, with holders who had a sell offer standing before the freeze:
 
 | What was done | Result |
@@ -242,7 +267,8 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
 - `confirm` also needs the second officer's copy of the reason document, and nothing is sent if it is not the one
   recorded.
 - Afterwards each looks at the holder again and says how they stand: able to send, still frozen under another case,
-  frozen with old offers still open, or with the trustline deleted. It exits 1 when something is left to do.
+  frozen with old offers still open, with an [empty trustline](#an-empty-trustline) they could delete, or with the
+  trustline deleted. It exits 1 when something is left to do.
 - Offers that a full revoke removed do not come back when the holder is released.
 - A rejected court order stays in force: only two officers can release it.
 - `decide --uphold` is refused on a case that has no order yet: there is nothing to judge.
@@ -534,6 +560,7 @@ disappear:
 ```sh
 scripts/testnet-setup.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-freeze.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-empty-line.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-handback.sh path/to/casefreeze.wasm path/to/casefreeze-binary

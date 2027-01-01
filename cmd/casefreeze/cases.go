@@ -42,6 +42,11 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 	case after.State == trustline.Missing && (!after.Closed || after.Open > 0):
 		fmt.Fprintln(out, "NOT complete: the holder has deleted the trustline. If they add it again, the new one may not be frozen")
 		return exitIncomplete
+	case after.State == trustline.Revoked && after.Deletable && (!after.Closed || after.Open > 0):
+		fmt.Fprintf(out, "NOT complete: the trustline is empty, so the holder can delete it, and the freeze with it.\n"+
+			"Finish with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
+			issuerKey, rules, target.Holder)
+		return exitIncomplete
 	case after.Closed && after.Open > 0:
 		fmt.Fprintf(out, "the holder stays frozen: %d other open case(s)\n", after.Open)
 	case after.Closed && after.State == trustline.Authorized && strkey.IsValidContractAddress(target.Holder):

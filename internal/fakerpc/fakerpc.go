@@ -52,6 +52,8 @@ type Server struct {
 	Result xdr.ScVal
 	// Sent holds every transaction received.
 	Sent []xdr.TransactionEnvelope
+	// Refuses says which transactions the server will not take.
+	Refuses func(ops []xdr.Operation) bool
 	// OnSend applies the effect of a transaction.
 	OnSend func(op xdr.Operation)
 	// Wasm is the code each contract runs, for reading it back.

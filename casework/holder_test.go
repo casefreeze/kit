@@ -39,6 +39,7 @@ func (b *book) CaseCount(context.Context) (uint64, error) {
 func (b *book) Trustline(context.Context, string) (trustline.State, error) {
 	return trustline.Revoked, b.fail("trustline")
 }
+func (b *book) Deletable(context.Context, string) (bool, error) { return false, nil }
 func (b *book) Config(context.Context) (contract.Config, error) {
 	return contract.Config{AnswerTime: 100}, b.fail("config")
 }

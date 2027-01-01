@@ -31,6 +31,9 @@
       `revoke` says so, and so do `confirm`, `release` and `decide` (28 December 2026)
 - [x] 2.18 A holder can appeal from a browser wallet: the kit hands out the unsigned appeal and sends it only if what
       comes back is that same transaction, signed. A wallet can also accept a token, and send the release of a case whose time has run out (31 December 2026)
+- [x] 2.19 The full revoke of an empty trustline also leaves 0.0000001 of the token on it, so the holder cannot delete
+      the line and the freeze with it. A freeze that leaves the line empty is not counted as complete (unit tests and
+      testnet, 1 January 2027)
 
 ## Next
 
@@ -40,3 +43,4 @@ Planned, not started. Details are in the
 - [ ] `refreeze`: apply an open case again without the Stellar CLI
 - [ ] `verify`: check a document against the fingerprint in a case
 - [ ] `config`: who the officers and reviewer are, and the time limits
+- [ ] `watch`: say when a frozen holder's trustline is empty and can be deleted

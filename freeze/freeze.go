@@ -16,6 +16,8 @@ import (
 type Chain interface {
 	Trustline(ctx context.Context, holder string) (trustline.State, error)
 	OpenCases(ctx context.Context, holder string) (uint32, error)
+	// Deletable says whether the holder's trustline is empty, so that they can delete it.
+	Deletable(ctx context.Context, holder string) (bool, error)
 }
 
 // Revoker sends the second step, with the issuer's key.
@@ -39,12 +41,14 @@ type Result struct {
 	Case uint64
 	// State is the holder's trustline afterwards.
 	State trustline.State
+	// Deletable says the trustline was empty, so the holder could delete it, and the freeze with it.
+	Deletable bool
 }
 
-// Complete means that when it was last read, the holder's trustline was there and fully revoked, or the asset
-// contract's flag for a holder that is a contract was off. It says nothing about tokens the holder placed
-// elsewhere, or about what the holder does next.
-func (r Result) Complete() bool { return r.State == trustline.Revoked }
+// Complete means that when it was last read, the holder's trustline was there, fully revoked and held something,
+// so it could not be deleted; or the asset contract's flag for a holder that is a contract was off. It says
+// nothing about tokens the holder placed elsewhere.
+func (r Result) Complete() bool { return r.State == trustline.Revoked && !r.Deletable }
 
 var (
 	ErrNoTrustline = errors.New("the holder has no trustline for this token, so there is nothing to freeze")
@@ -53,6 +57,8 @@ var (
 	ErrTrustlineGone = errors.New("the holder has deleted the trustline, so there is nothing to revoke; if they add it again, " +
 		"the new one may not be frozen")
 	ErrNoOpenCase = errors.New("the holder has no open case; revoking now would freeze them outside the rules")
+	ErrDeletable  = errors.New("the holder is fully revoked, but their trustline is empty, so they can delete it, " +
+		"and the freeze with it")
 )
 
 // Run opens a case and, when revoker is given, sends the second step. A non-zero Result.Case with an
@@ -92,19 +98,18 @@ func Run(ctx context.Context, chain Chain, officers contract.Freezer, revoker Re
 		return none, err
 	}
 
-	result.State, err = chain.Trustline(ctx, req.Holder)
+	now, err := look(ctx, chain, req.Holder)
 	if err != nil {
 		return result, fmt.Errorf("the case is open, but the trustline could not be read: %w", err)
 	}
-	if revoker == nil || result.Complete() {
-		return result, nil
+	if revoker != nil && !now.Complete() {
+		now, err = revokeAndCheck(ctx, chain, revoker, req.Holder, now)
+		if err != nil {
+			err = fmt.Errorf("the case is open, but the second step failed: %w", err)
+		}
 	}
-	state, err := revokeAndCheck(ctx, chain, revoker, req.Holder, result.State)
-	if err != nil {
-		return result, fmt.Errorf("the case is open, but the second step failed: %w", err)
-	}
-	result.State = state
-	return result, nil
+	result.State, result.Deletable = now.State, now.Deletable
+	return result, err
 }
 
 // Finish sends the second step alone, for a holder who has an open case. It reports whether there
@@ -117,33 +122,50 @@ func Finish(ctx context.Context, chain Chain, revoker Revoker, holder string) (s
 	if open == 0 {
 		return false, ErrNoOpenCase
 	}
-	state, err := chain.Trustline(ctx, holder)
+	now, err := look(ctx, chain, holder)
 	if err != nil {
 		return false, err
 	}
-	if (Result{State: state}).Complete() {
+	if now.Complete() {
 		return false, nil
 	}
-	if _, err := revokeAndCheck(ctx, chain, revoker, holder, state); err != nil {
+	if _, err := revokeAndCheck(ctx, chain, revoker, holder, now); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// revokeAndCheck sends the second step to a holder in the given state, and says how they stand after it.
-func revokeAndCheck(ctx context.Context, chain Chain, revoker Revoker, holder string, before trustline.State) (trustline.State, error) {
-	if before == trustline.Missing {
+// look reads how the holder's trustline stands.
+func look(ctx context.Context, chain Chain, holder string) (Result, error) {
+	var result Result
+	var err error
+	if result.State, err = chain.Trustline(ctx, holder); err != nil {
+		return Result{}, err
+	}
+	if result.Deletable, err = chain.Deletable(ctx, holder); err != nil {
+		return Result{}, err
+	}
+	return result, nil
+}
+
+// revokeAndCheck sends the second step to a holder who stands as given, and says how they stand after it. When
+// that cannot be read, they are given back as they were.
+func revokeAndCheck(ctx context.Context, chain Chain, revoker Revoker, holder string, before Result) (Result, error) {
+	if before.State == trustline.Missing {
 		return before, ErrTrustlineGone
 	}
 	if err := revoker.FullRevoke(ctx, holder); err != nil {
-		return 0, err
+		return before, err
 	}
-	state, err := chain.Trustline(ctx, holder)
+	after, err := look(ctx, chain, holder)
 	if err != nil {
-		return 0, err
+		return before, err
 	}
-	if !(Result{State: state}).Complete() {
-		return state, errors.New("the revoke was sent but the holder is still not fully frozen")
+	if after.State != trustline.Revoked {
+		return after, errors.New("the revoke was sent but the holder is still not fully frozen")
 	}
-	return state, nil
+	if after.Deletable {
+		return after, ErrDeletable
+	}
+	return after, nil
 }

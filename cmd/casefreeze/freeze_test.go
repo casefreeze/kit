@@ -42,6 +42,10 @@ func freezing(t *testing.T) *bench {
 			s.server.Lines[fakerpc.Holder] = 0
 			return
 		}
+		if op.Body.Type == xdr.OperationTypePayment {
+			s.server.Balances[fakerpc.Holder] += int64(op.Body.MustPaymentOp().Amount)
+			return
+		}
 		s.open, s.server.Lines[fakerpc.Holder] = 1, 2
 	}
 	s.reason = filepath.Join(t.TempDir(), "reason.txt")
@@ -181,4 +185,17 @@ func TestFreezeAndReleaseAContract(t *testing.T) {
 	code = standing(&released, &problems, fakerpc.Rules, casework.Target{Case: 1, Holder: vault},
 		casework.After{Closed: true, State: trustline.Authorized}, nil)
 	says(t, code, released.String(), problems.String(), exitComplete, "the contract can send and receive again")
+}
+
+// After confirm, release or decide, a revoked line that holds nothing is not a finished freeze.
+func TestACaseWithAnEmptyLineIsNotSaidToBeFrozen(t *testing.T) {
+	target := casework.Target{Case: 1, Holder: fakerpc.Holder}
+	for _, after := range []casework.After{
+		{State: trustline.Revoked, Deletable: true},
+		{Closed: true, Open: 1, State: trustline.Revoked, Deletable: true},
+	} {
+		var out, problems strings.Builder
+		code := standing(&out, &problems, fakerpc.Rules, target, after, nil)
+		says(t, code, out.String(), problems.String(), exitIncomplete, "the holder can delete it", "casefreeze revoke")
+	}
 }

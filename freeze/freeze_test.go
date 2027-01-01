@@ -20,6 +20,7 @@ type world struct {
 	stateErrAfterFreeze         error
 	revokeDoesNothing, contract bool
 	deletedAfterFreeze          bool
+	empty, paymentFails         bool
 }
 
 var errBroken = errors.New("broken")
@@ -32,6 +33,8 @@ func (w *world) Trustline(context.Context, string) (trustline.State, error) {
 }
 
 func (w *world) OpenCases(context.Context, string) (uint32, error) { return w.open, w.openErr }
+
+func (w *world) Deletable(context.Context, string) (bool, error) { return w.empty && !w.contract, nil }
 
 func (w *world) Freeze(context.Context, string, string, contract.Fingerprint) (uint64, error) {
 	if w.freezeErr != nil {
@@ -69,6 +72,8 @@ func (w *world) FullRevoke(context.Context, string) error {
 	w.revoked++
 	if !w.revokeDoesNothing {
 		w.state = trustline.Revoked
+		// The second step puts something on an empty line, unless it cannot.
+		w.empty = w.empty && w.paymentFails
 	}
 	return nil
 }
@@ -198,5 +203,40 @@ func TestFinish(t *testing.T) {
 		if !tt.sent && tt.w.revoked != 0 {
 			t.Errorf("%s: a revoke was sent", tt.name)
 		}
+	}
+}
+
+func TestAnEmptyLineIsGivenSomethingToHold(t *testing.T) {
+	w := &world{empty: true}
+	result, err := Run(ctx, w, w, w, request())
+	if err != nil || !result.Complete() || w.revoked != 1 || w.empty {
+		t.Errorf("%+v, %v, %d revokes", result, err, w.revoked)
+	}
+}
+
+func TestALineLeftEmptyIsNotComplete(t *testing.T) {
+	w := &world{empty: true, paymentFails: true}
+	result, err := Run(ctx, w, w, w, request())
+	if !errors.Is(err, ErrDeletable) || result.Complete() || !result.Deletable || result.State != trustline.Revoked {
+		t.Errorf("%+v, %v", result, err)
+	}
+	// Without the issuer's key nothing is put on the line, and the result says so.
+	w = &world{empty: true}
+	result, err = Run(ctx, w, w, nil, request())
+	if err != nil || result.Complete() || !result.Deletable {
+		t.Errorf("without the issuer's key: %+v, %v", result, err)
+	}
+}
+
+// A holder revoked some other way can still delete an empty line, so there is still something to send.
+func TestFinishSendsAgainForAnEmptyLine(t *testing.T) {
+	w := &world{state: trustline.Revoked, open: 1, empty: true}
+	sent, err := Finish(ctx, w, w, "holder")
+	if !sent || err != nil || w.revoked != 1 {
+		t.Errorf("sent %v, %v, %d revokes", sent, err, w.revoked)
+	}
+	w = &world{state: trustline.Revoked, open: 1}
+	if sent, err := Finish(ctx, w, w, "holder"); sent || err != nil || w.revoked != 0 {
+		t.Errorf("a line that holds something: sent %v, %v", sent, err)
 	}
 }

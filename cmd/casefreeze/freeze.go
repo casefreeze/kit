@@ -18,6 +18,10 @@ const (
 	exitIncomplete = 1
 )
 
+// frozenAccount is what a complete freeze of an account came to.
+const frozenAccount = "frozen completely: the tokens in the account cannot be sent, earlier offers are gone, " +
+	"and the trustline cannot be deleted"
+
 // revoker is the second step with one issuer key.
 type revoker struct {
 	client *chain.Client
@@ -121,14 +125,21 @@ func report(out, errs io.Writer, rules string, request freeze.Request, result fr
 			fmt.Fprintln(out, "frozen completely: the contract can neither send nor receive")
 			return exitComplete
 		}
-		fmt.Fprintln(out, "frozen completely: the tokens in the account cannot be sent, and earlier offers are gone")
+		fmt.Fprintln(out, frozenAccount)
 		return exitComplete
 	}
-	if result.State == trustline.Limited {
-		fmt.Fprintf(out, "NOT complete: any offers the holder made earlier can still be taken.\n"+
-			"Finish with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
-			issuerKey, rules, request.Holder)
-	} else {
+	finish := fmt.Sprintf("with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
+		issuerKey, rules, request.Holder)
+	switch {
+	case result.State == trustline.Limited:
+		fmt.Fprint(out, "NOT complete: any offers the holder made earlier can still be taken.\n")
+		if result.Deletable {
+			fmt.Fprint(out, "The trustline is empty, so the holder can also delete it, and the freeze with it.\n")
+		}
+		fmt.Fprint(out, "Finish "+finish)
+	case result.Deletable:
+		fmt.Fprint(out, "NOT complete: the trustline is empty, so the holder can delete it. Try again "+finish)
+	default:
 		fmt.Fprintln(out, "NOT complete: check the holder with watch")
 	}
 	return exitIncomplete
@@ -169,6 +180,6 @@ func runRevoke(ctx context.Context, args []string, out, errs io.Writer) int {
 		fmt.Fprintln(out, "already frozen completely; nothing was sent")
 		return exitComplete
 	}
-	fmt.Fprintln(out, "frozen completely: the tokens in the account cannot be sent, and earlier offers are gone")
+	fmt.Fprintln(out, frozenAccount)
 	return exitComplete
 }
