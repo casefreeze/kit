@@ -38,12 +38,22 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 	} else {
 		fmt.Fprintf(out, "case %d is open\n", target.Case)
 	}
+	// Whether any case is still open, this one or another.
+	held := !after.Closed || after.Open > 0
 	switch {
-	case after.State == trustline.Missing && (!after.Closed || after.Open > 0):
+	case after.State == trustline.Missing && held:
 		fmt.Fprintln(out, "NOT complete: the holder has deleted the trustline. If they add it again, the new one may not be frozen")
 		return exitIncomplete
-	case after.State == trustline.Revoked && after.Deletable && (!after.Closed || after.Open > 0):
+	case after.State == trustline.Revoked && after.Deletable && held:
 		fmt.Fprintf(out, "NOT complete: the trustline is empty, so the holder can delete it, and the freeze with it.\n"+
+			"Finish with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
+			issuerKey, rules, target.Holder)
+		return exitIncomplete
+	case held && after.State == trustline.Authorized:
+		fmt.Fprintln(out, "NOT frozen: a case is open, but the holder is authorized, so the holder can send")
+		return exitIncomplete
+	case held && after.State == trustline.Limited:
+		fmt.Fprintf(out, "NOT complete: any offers the holder made earlier can still be taken, and tokens they\nput in a liquidity pool can still be bought.\n"+
 			"Finish with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
 			issuerKey, rules, target.Holder)
 		return exitIncomplete
@@ -57,14 +67,6 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 		fmt.Fprintln(out, "the holder has no trustline any more, so there was nothing to unfreeze")
 	case after.Closed:
 		fmt.Fprintln(out, "NOT unfrozen: no case is open and the holder still cannot send")
-		return exitIncomplete
-	case after.State == trustline.Authorized:
-		fmt.Fprintln(out, "NOT frozen: the case is open, but the holder's trustline is authorized, so the holder can send")
-		return exitIncomplete
-	case after.State == trustline.Limited:
-		fmt.Fprintf(out, "NOT complete: any offers the holder made earlier can still be taken, and tokens they\nput in a liquidity pool can still be bought.\n"+
-			"Finish with the issuer's key in %s:\n  casefreeze revoke --contract %s --holder %s\n",
-			issuerKey, rules, target.Holder)
 		return exitIncomplete
 	default:
 		fmt.Fprintln(out, "the holder stays frozen")

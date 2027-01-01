@@ -36,6 +36,8 @@
       testnet, 1 January 2027)
 - [x] 2.20 Say that a freeze without the second step leaves tokens in a liquidity pool for sale, and check on testnet
       that the second step takes the holder out of the pool: `scripts/testnet-pool.sh` (1 January 2027)
+- [x] 2.21 Closing one of several cases no longer says the holder stays frozen when they can send, or when the second
+      step is missing (unit tests, 1 January 2027)
 
 ## Next
 

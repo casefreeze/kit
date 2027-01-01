@@ -144,6 +144,9 @@ func TestRelease(t *testing.T) {
 		{"the only case", 0, 1, exitComplete, "can send again"},
 		{"another case is open", 1, 0, exitComplete, "stays frozen: 1 other"},
 		{"still unable to send", 0, 2, exitIncomplete, "NOT unfrozen"},
+		// Closing one case says nothing about whether the others still hold.
+		{"another case is open, but the holder can send", 1, 1, exitIncomplete, "NOT frozen"},
+		{"another case is open, and offers are still out", 1, 2, exitIncomplete, "NOT complete"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			l := liveCase(t)
