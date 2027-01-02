@@ -281,6 +281,8 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
   frozen with old offers still open, with an [empty trustline](#an-empty-trustline) they could delete, or with the
   trustline deleted. It exits 1 when something is left to do.
 - Offers that a full revoke removed do not come back when the holder is released.
+- Closing the last case authorizes the account, even if the issuer had also stopped it with its own key for another
+  reason. The command says so, and the issuer has to stop it again.
 - A rejected court order stays in force: only two officers can release it.
 - `decide --uphold` is refused on a case that has no order yet: there is nothing to judge.
 - After the reviewer's time to answer has passed, an appeal can still be accepted but not rejected, and anyone can

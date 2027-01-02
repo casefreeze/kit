@@ -25,6 +25,11 @@ func caseFlags(flags *flag.FlagSet) *casework.Target {
 func named(target *casework.Target) bool { return target.Case != 0 && target.Holder != "" }
 
 // standing says how the holder is left, and exits 1 when something is still to be done.
+// stoppedElsewhere is printed when closing the last case authorized the account. The contract cannot tell a stop the
+// issuer made for a reason of its own from the one that finished the freeze, so both are undone.
+const stoppedElsewhere = "If the issuer had also stopped this account for another reason, the issuer has to stop it again:\n" +
+	"closing the case authorized it."
+
 func standing(out, errs io.Writer, rules string, target casework.Target, after casework.After, err error) int {
 	if errors.Is(err, casework.ErrUnread) {
 		fmt.Fprintf(errs, "casefreeze: %v\n", err)
@@ -61,8 +66,10 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 		fmt.Fprintf(out, "the holder stays frozen: %d other open case(s)\n", after.Open)
 	case after.Closed && after.State == trustline.Authorized && strkey.IsValidContractAddress(target.Holder):
 		fmt.Fprintln(out, "the contract can send and receive again")
+		fmt.Fprintln(out, stoppedElsewhere)
 	case after.Closed && after.State == trustline.Authorized:
 		fmt.Fprintln(out, "the holder can send again; offers removed by the freeze do not come back")
+		fmt.Fprintln(out, stoppedElsewhere)
 	case after.Closed && after.State == trustline.Missing:
 		fmt.Fprintln(out, "the holder has no trustline any more, so there was nothing to unfreeze")
 	case after.Closed:

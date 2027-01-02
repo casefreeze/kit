@@ -40,6 +40,8 @@
       step is missing (unit tests, 1 January 2027)
 - [x] 2.22 A second step that may have gone through is reported as "not confirmed", not as missing (unit tests,
       1 January 2027)
+- [x] 2.23 Closing the last case says that a stop the issuer made for another reason is undone too, and has to be made
+      again (unit tests, 2 January 2027)
 
 ## Next
 

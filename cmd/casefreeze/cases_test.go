@@ -141,7 +141,7 @@ func TestRelease(t *testing.T) {
 		code  int
 		want  string
 	}{
-		{"the only case", 0, 1, exitComplete, "can send again"},
+		{"the only case", 0, 1, exitComplete, "the issuer has to stop it again"},
 		{"another case is open", 1, 0, exitComplete, "stays frozen: 1 other"},
 		{"still unable to send", 0, 2, exitIncomplete, "NOT unfrozen"},
 		// Closing one case says nothing about whether the others still hold.
@@ -277,7 +277,7 @@ func TestReleaseByTwoOfficersOnTwoComputers(t *testing.T) {
 
 	keys(t, l.officer, nil, nil)
 	code, out, errs = command("submit", "--request", request)
-	says(t, code, out, errs, exitComplete, "case 3 is closed", "can send again")
+	says(t, code, out, errs, exitComplete, "case 3 is closed", "can send again", "the issuer has to stop it again")
 	l.sent(t, "release")
 }
 
