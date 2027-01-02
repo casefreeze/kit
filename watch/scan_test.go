@@ -16,7 +16,12 @@ type fake struct {
 	later  map[uint64]contract.Case
 	states map[string]trustline.State
 	read   map[uint64]int
+	holds  map[string]*contract.Hold
 	failOn string
+}
+
+func (f *fake) Held(_ context.Context, holder string) (*contract.Hold, error) {
+	return f.holds[holder], f.fail("held")
 }
 
 var errRead = errors.New("read failed")
@@ -61,6 +66,29 @@ func closed(holder string) contract.Case {
 	c := ordered(holder)
 	c.Ending = contract.Released
 	return c
+}
+
+// A holder whose hold has ended stays stopped until somebody lifts it. One with a case still open is
+// the case's business.
+func TestScanReportsHoldsThatAreOver(t *testing.T) {
+	over, running := &contract.Hold{Until: 500}, &contract.Hold{Until: 501}
+	source := &fake{
+		cases:  []contract.Case{closed("over"), closed("over"), closed("running"), closed("none"), ordered("open")},
+		states: map[string]trustline.State{"open": trustline.Revoked},
+		holds:  map[string]*contract.Hold{"over": over, "running": running, "open": over},
+	}
+	report, err := Scan(context.Background(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []HoldOver{{Holder: "over", Until: 500}}; !slices.Equal(report.HoldsOver, want) {
+		t.Errorf("got %v", report.HoldsOver)
+	}
+
+	source.failOn = "held"
+	if _, err := Scan(context.Background(), source); !errors.Is(err, errRead) {
+		t.Errorf("a hold that could not be read: %v", err)
+	}
 }
 
 func TestScanReportsOnlyOpenCasesThatNeedSomeone(t *testing.T) {

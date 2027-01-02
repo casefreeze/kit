@@ -31,6 +31,18 @@ const (
 	Unanswered
 )
 
+// Hold is the issuer's word that it has stopped a holder for a reason of its own. Closing the
+// holder's last case then leaves them stopped for the emergency window.
+type Hold struct {
+	Reason Fingerprint
+	// Until is when the hold is over. Zero while a case is still open.
+	Until uint64
+}
+
+// Over says whether the hold's time has passed, so that anyone may end it with release_held. now is
+// the ledger's time.
+func (h Hold) Over(now uint64) bool { return h.Until != 0 && now >= h.Until }
+
 // Case is one freeze and everything that happened to it.
 type Case struct {
 	Holder   string

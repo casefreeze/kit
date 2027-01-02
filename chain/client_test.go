@@ -111,6 +111,31 @@ func TestSmallReads(t *testing.T) {
 	}
 }
 
+func TestHeld(t *testing.T) {
+	hold := fakerpc.Struct(map[string]xdr.ScVal{"reason": fakerpc.Hash(5), "until": fakerpc.U64(600)})
+	client, server := reads(t, map[string]xdr.ScVal{"held": hold})
+	got, err := client.Held(ctx, fakerpc.Holder)
+	if err != nil || got == nil || got.Until != 600 || got.Reason[0] != 5 {
+		t.Fatalf("a hold: %v, %v", got, err)
+	}
+	for name, tt := range map[string]struct {
+		value   xdr.ScVal
+		refusal string
+		fails   bool
+	}{
+		"no hold": {value: fakerpc.Void()},
+		// A contract from before holds has none, which is not the same as failing to look.
+		"an older contract": {refusal: "HostError: Error(WasmVm, MissingValue)\ntrying to invoke non-existent contract function"},
+		"another failure":   {refusal: "HostError: Error(Storage, ExceededLimit)", fails: true},
+		"not a hold":        {value: fakerpc.U64(1), fails: true},
+	} {
+		server.Call = func(_, _ string, _ []xdr.ScVal) (xdr.ScVal, string) { return tt.value, tt.refusal }
+		if got, err := client.Held(ctx, fakerpc.Holder); got != nil || (err != nil) != tt.fails {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+	}
+}
+
 func TestAFailedReadIsAnError(t *testing.T) {
 	client, server := reads(t, nil)
 	server.Call = func(_, _ string, _ []xdr.ScVal) (xdr.ScVal, string) {

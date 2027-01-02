@@ -20,6 +20,8 @@ type bench struct {
 	officer, issuer     *keypair.Full
 	open                uint32
 	reason, contractArg string
+	// held is the issuer's hold on the holder; nil is none.
+	held *xdr.ScVal
 }
 
 // freezing is a contract with no case yet, whose holder can send, and every key in the environment.
@@ -30,6 +32,11 @@ func freezing(t *testing.T) *bench {
 	s.server.Accounts[s.issuer.Address()] = true
 	s.server.Call = func(_, function string, _ []xdr.ScVal) (xdr.ScVal, string) {
 		switch function {
+		case "held":
+			if s.held != nil {
+				return *s.held, ""
+			}
+			return fakerpc.Void(), ""
 		case "open_cases":
 			return fakerpc.U32(s.open), ""
 		case "config":

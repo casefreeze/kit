@@ -28,6 +28,8 @@ type Standing struct {
 	Now uint64
 	// Open is the holder's open cases, the newest first.
 	Open []Numbered
+	// Held is the issuer's hold on the holder, and nil when there is none.
+	Held *contract.Hold
 }
 
 // Numbered is a case and its number.
@@ -62,6 +64,9 @@ func Stand(ctx context.Context, chain HolderChain, holder string) (Standing, err
 	}
 	if len(s.Open) != int(open) {
 		return none, ErrMoved
+	}
+	if s.Held, err = chain.Held(ctx, holder); err != nil {
+		return none, err
 	}
 	if s.State, err = chain.Trustline(ctx, holder); err != nil {
 		return none, err
@@ -117,6 +122,44 @@ func ReleaseLate(ctx context.Context, chain HolderChain, anyone contract.LateRel
 		return After{}, err
 	}
 	return look(ctx, chain, target)
+}
+
+// ErrHoldRunning means the issuer's hold on a holder has not ended.
+var ErrHoldRunning = errors.New("the issuer's hold is still running")
+
+// ReleaseHeld ends a hold whose time is over, which unfreezes the holder. payer sends it, and can be
+// anyone. It returns how the holder's trustline stands afterwards.
+func ReleaseHeld(ctx context.Context, chain HolderChain, anyone contract.HoldReleaser, payer, holder string) (trustline.State, error) {
+	var none trustline.State
+	held, err := chain.Held(ctx, holder)
+	if err != nil {
+		return none, err
+	}
+	if held == nil {
+		return none, contract.ErrNoHold
+	}
+	open, err := chain.OpenCases(ctx, holder)
+	if err != nil {
+		return none, err
+	}
+	if open > 0 {
+		return none, fmt.Errorf("%w: a hold cannot end while a case is open", contract.ErrCasesOpen)
+	}
+	now, err := chain.LedgerTime(ctx)
+	if err != nil {
+		return none, err
+	}
+	if !held.Over(now) {
+		return none, fmt.Errorf("%w: it runs until %s", ErrHoldRunning, Date(held.Until))
+	}
+	if err := anyone.ReleaseHeld(ctx, payer, holder); err != nil {
+		return none, err
+	}
+	state, err := chain.Trustline(ctx, holder)
+	if err != nil {
+		return none, fmt.Errorf("%w (%v)", ErrUnread, err)
+	}
+	return state, nil
 }
 
 func whyNotLate(c contract.Case, answerTime uint64) string {

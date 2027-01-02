@@ -43,6 +43,9 @@ func standing(out, errs io.Writer, rules string, target casework.Target, after c
 	} else {
 		fmt.Fprintf(out, "case %d is open\n", target.Case)
 	}
+	if after.Closed && after.Open == 0 && after.Held != nil {
+		return heldStanding(out, rules, target.Holder, after)
+	}
 	// Whether any case is still open, this one or another.
 	held := !after.Closed || after.Open > 0
 	switch {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/casefreeze/kit/casework"
 	"github.com/casefreeze/kit/chain"
@@ -55,6 +56,7 @@ func runStatus(ctx context.Context, args []string, out, errs io.Writer) int {
 	for _, open := range stand.Open {
 		showCase(out, target.rules, *holder, open, stand)
 	}
+	showHold(out, target.rules, *holder, stand)
 	if stand.State == trustline.Authorized && len(stand.Open) == 0 {
 		return exitQuiet
 	}
@@ -69,6 +71,8 @@ func inWords(s casework.Standing) string {
 		return "Not frozen: no case is open and the holder can send."
 	case s.State == trustline.Authorized:
 		return "NOT frozen, although a case is open: the holder's trustline is authorized, so the holder can send."
+	case !open && s.Held != nil && s.State != trustline.Missing && s.State != trustline.Authorized:
+		return "FROZEN: no case is open, but the issuer has a hold on this account."
 	case s.State == trustline.Missing && !open:
 		return "The holder has no trustline for this token, and no case is open."
 	case s.State == trustline.Missing:
@@ -80,6 +84,23 @@ func inWords(s casework.Standing) string {
 		return "FROZEN: the holder can neither send nor receive this token. Offers they made earlier can still be taken, and tokens they put in a liquidity pool can still be bought."
 	default:
 		return "FROZEN: the holder can neither send nor receive this token."
+	}
+}
+
+// showHold says what the issuer's hold on a holder means for them.
+func showHold(out io.Writer, rules, holder string, s casework.Standing) {
+	if s.Held == nil {
+		return
+	}
+	fmt.Fprintf(out, "\nthe issuer has a hold on this account\n  reason    %x\n", s.Held.Reason)
+	switch {
+	case len(s.Open) > 0:
+		fmt.Fprintf(out, "  After the last case closes the account stays stopped for %s.\n",
+			time.Duration(s.Config.EmergencyWindow)*time.Second)
+	case s.Held.Over(s.Now):
+		fmt.Fprintf(out, "  The hold is over, so anyone can release the holder now:\n    casefreeze release-held --contract %s --holder %s\n", rules, holder)
+	default:
+		fmt.Fprintf(out, "  It runs until %s. After that anyone can release the holder.\n", casework.Date(s.Held.Until))
 	}
 }
 

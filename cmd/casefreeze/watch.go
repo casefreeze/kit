@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/casefreeze/kit/casework"
 	"github.com/casefreeze/kit/watch"
 )
 
@@ -29,18 +30,23 @@ func runWatch(ctx context.Context, args []string, out, errs io.Writer) int {
 		return exitFailed
 	}
 	write(out, report)
-	if len(report.Findings) > 0 {
+	if len(report.Findings)+len(report.HoldsOver) > 0 {
 		return exitAttention
 	}
 	return exitQuiet
 }
 
 func write(out io.Writer, report watch.Report) {
-	fmt.Fprintf(out, "cases: %d, open: %d, needing attention: %d\n", report.Cases, report.Open, len(report.Findings))
+	fmt.Fprintf(out, "cases: %d, open: %d, needing attention: %d\n", report.Cases, report.Open,
+		len(report.Findings)+len(report.HoldsOver))
 	for _, finding := range report.Findings {
 		fmt.Fprintf(out, "\ncase %d  holder %s\n", finding.ID, finding.Case.Holder)
 		for _, warning := range finding.Warnings {
 			fmt.Fprintf(out, "  %s\n      %s\n", warning, meaning[warning])
 		}
+	}
+	for _, hold := range report.HoldsOver {
+		fmt.Fprintf(out, "\nholder %s\n  hold over\n      The issuer's hold ended on %s, and the holder stays stopped until somebody\n"+
+			"      lifts it, which anyone can do (casefreeze release-held).\n", hold.Holder, casework.Date(hold.Until))
 	}
 }

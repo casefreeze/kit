@@ -39,6 +39,9 @@ func (s *stand) Case(context.Context, uint64) (contract.Case, error) { return s.
 func (s *stand) OpenCases(context.Context, string) (uint32, error) {
 	return 2, s.fail("open")
 }
+func (s *stand) Held(context.Context, string) (*contract.Hold, error) {
+	return nil, s.fail("held")
+}
 func (s *stand) Trustline(context.Context, string) (trustline.State, error) {
 	return trustline.Revoked, s.fail("trustline")
 }
@@ -132,7 +135,7 @@ func TestARefusalIsPassedOn(t *testing.T) {
 
 // Once the call has gone through, a failed read must not look like a failed call.
 func TestAFailedLookAfterwardsSaysItWasDone(t *testing.T) {
-	for _, read := range []string{"case", "open", "trustline", "deletable"} {
+	for _, read := range []string{"case", "open", "held", "trustline", "deletable"} {
 		for name, act := range actions {
 			s := open()
 			s.lost = read

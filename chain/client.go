@@ -107,6 +107,23 @@ func (c *Client) Bypassed(ctx context.Context, holder string) (bool, error) {
 	return c.callBool(ctx, c.rules, "bypassed", arg)
 }
 
+// Held is the issuer's hold on a holder, and nil when there is none. A contract from before holds
+// has none.
+func (c *Client) Held(ctx context.Context, holder string) (*contract.Hold, error) {
+	arg, err := addressVal(holder)
+	if err != nil {
+		return nil, err
+	}
+	v, err := c.call(ctx, c.rules, "held", arg)
+	if errors.Is(err, errNoSuchCall) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decodeHold(v)
+}
+
 // LedgerTime is the close time of the latest ledger, which is the clock the contract uses.
 func (c *Client) LedgerTime(ctx context.Context) (uint64, error) {
 	latest, err := c.rpc.GetLatestLedger(ctx)

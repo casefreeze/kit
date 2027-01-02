@@ -10,6 +10,8 @@ type Reader interface {
 	CaseCount(ctx context.Context) (uint64, error)
 	OpenCases(ctx context.Context, holder string) (uint32, error)
 	Bypassed(ctx context.Context, holder string) (bool, error)
+	// Held is the issuer's hold on a holder, and nil when there is none.
+	Held(ctx context.Context, holder string) (*Hold, error)
 }
 
 // OrderedFreeze is a freeze that carries an order, so two officers have to agree to it.
@@ -83,6 +85,16 @@ type LateReleaser interface {
 	ReleaseUnanswered(ctx context.Context, payer string, id uint64) error
 }
 
+// Holder records the issuer's hold on a holder who is under a case. Only the token's issuer may.
+type Holder interface {
+	Hold(ctx context.Context, issuer, holder string, reason Fingerprint) error
+}
+
+// HoldReleaser ends a hold whose time is over, which unfreezes the holder. Anyone may do it.
+type HoldReleaser interface {
+	ReleaseHeld(ctx context.Context, payer, holder string) error
+}
+
 // Freezer opens cases. It returns the new case's number.
 type Freezer interface {
 	Freeze(ctx context.Context, officer, holder string, reason Fingerprint) (uint64, error)
@@ -91,7 +103,7 @@ type Freezer interface {
 
 // Writer changes cases. Each call needs the signatures named in the contract; signing is supplied
 // by whoever builds the client, so this package never holds a key. Freezer, Confirmer, Releaser,
-// Decider, Appealer, LateReleaser and HanderBack are implemented.
+// Decider, Appealer, LateReleaser, HanderBack, Holder and HoldReleaser are implemented.
 type Writer interface {
 	Freezer
 	Confirmer
@@ -100,6 +112,8 @@ type Writer interface {
 	Appealer
 	LateReleaser
 	HanderBack
+	Holder
+	HoldReleaser
 	Withdraw(ctx context.Context, officer string, id uint64) error
 	KeepAlive(ctx context.Context, id uint64) error
 	// Refreeze applies an open case again, after the holder re-created their trustline.

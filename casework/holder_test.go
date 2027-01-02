@@ -36,6 +36,9 @@ func (b *book) OpenCases(context.Context, string) (uint32, error) { return b.ope
 func (b *book) CaseCount(context.Context) (uint64, error) {
 	return uint64(len(b.cases)), b.fail("count")
 }
+func (b *book) Held(context.Context, string) (*contract.Hold, error) {
+	return nil, b.fail("held")
+}
 func (b *book) Trustline(context.Context, string) (trustline.State, error) {
 	return trustline.Revoked, b.fail("trustline")
 }
@@ -95,7 +98,7 @@ func TestStandFailsWhenItCannotFindOrReadEverything(t *testing.T) {
 	if _, err := Stand(ctx, b, "me"); !errors.Is(err, ErrMoved) {
 		t.Errorf("one case missing: %v", err)
 	}
-	for _, read := range []string{"open", "count", "case", "trustline", "config", "time"} {
+	for _, read := range []string{"open", "count", "case", "held", "trustline", "config", "time"} {
 		b := &book{open: 1, cases: []contract.Case{caseOf("me", contract.Open)}, failOn: read}
 		if _, err := Stand(ctx, b, "me"); !errors.Is(err, errRead) {
 			t.Errorf("lost %s: %v", read, err)

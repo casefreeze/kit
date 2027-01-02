@@ -42,6 +42,8 @@ var (
 	_ contract.Appealer     = (*Writer)(nil)
 	_ contract.LateReleaser = (*Writer)(nil)
 	_ contract.HanderBack   = (*Writer)(nil)
+	_ contract.Holder       = (*Writer)(nil)
+	_ contract.HoldReleaser = (*Writer)(nil)
 )
 
 // Writer returns a writer that can sign for these keys.
@@ -129,6 +131,26 @@ func (w *Writer) Appeal(ctx context.Context, id uint64, appeal contract.Fingerpr
 		return fmt.Errorf("only the holder can appeal: %w", err)
 	}
 	_, err = w.invoke(ctx, opened.Holder, w.signHere(), "appeal", u64Val(id), bytesVal(appeal[:]))
+	return err
+}
+
+// Hold records the issuer's hold on a holder who is under a case. It is signed by the issuer.
+func (w *Writer) Hold(ctx context.Context, issuer, holder string, reason contract.Fingerprint) error {
+	args, err := addresses(issuer, holder)
+	if err != nil {
+		return err
+	}
+	_, err = w.invoke(ctx, issuer, w.signHere(), "hold", args[0], args[1], bytesVal(reason[:]))
+	return err
+}
+
+// ReleaseHeld ends a hold that is over. payer sends it and pays the fee.
+func (w *Writer) ReleaseHeld(ctx context.Context, payer, holder string) error {
+	args, err := addresses(holder)
+	if err != nil {
+		return err
+	}
+	_, err = w.invoke(ctx, payer, w.signHere(), "release_held", args[0])
 	return err
 }
 

@@ -16,6 +16,9 @@ var contractError = regexp.MustCompile(`Error\(Contract, #(\d+)\)`)
 // ErrApprovalUsed is the network refusing a signature it has already accepted once.
 var ErrApprovalUsed = errors.New("this approval has already been used; prepare a new one")
 
+// errNoSuchCall means the contract is older than the call asked of it.
+var errNoSuchCall = errors.New("this contract has no such call")
+
 // ErrHandedBack means the contract no longer runs the token, so it can freeze and release nobody.
 var ErrHandedBack = errors.New("this contract does not run the token any more")
 
@@ -31,6 +34,9 @@ func (c *Client) refusal(ctx context.Context, target, function, message string) 
 				return fmt.Errorf("%s: %w", function, contract.Error(code))
 			}
 		}
+	}
+	if rules && strings.Contains(first, "Error(WasmVm, MissingValue)") {
+		return fmt.Errorf("%s: %w: %s", function, errNoSuchCall, first)
 	}
 	// The only signature kept and sent a second time is a second officer's approval.
 	if rules && strings.Contains(first, "Error(Auth, ExistingValue)") {

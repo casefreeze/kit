@@ -30,6 +30,9 @@ const (
 	ErrAnswerTooLate
 	ErrAnswerNotLate
 	ErrNotTheIssuer
+	ErrNoHold
+	ErrNoOpenCase
+	ErrHoldsPending
 )
 
 var reasons = map[Error]string{
@@ -52,7 +55,10 @@ var reasons = map[Error]string{
 	ErrCleared:              "the holder's last appeal was accepted or never answered, so for now only a court order can freeze them",
 	ErrAnswerTooLate:        "the time to answer the appeal has passed; it can still be accepted, but the freeze cannot be upheld",
 	ErrAnswerNotLate:        "no appeal on this case is past its time to be answered",
-	ErrNotTheIssuer:         "the admin role goes back only to the account that issued the token",
+	ErrNotTheIssuer:         "only the account that issued the token can hold a holder or be given the admin role back",
+	ErrNoHold:               "the issuer has no hold on this holder",
+	ErrNoOpenCase:           "the holder has no open case, so the issuer's own stop is not undone by anything and needs no hold",
+	ErrHoldsPending:         "a hold has not ended yet",
 }
 
 func (e Error) Error() string {

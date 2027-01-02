@@ -19,6 +19,8 @@ type frozen struct {
 	fields map[string]xdr.ScVal
 	open   uint32
 	appeal string
+	// held is the issuer's hold on the holder; nil is none.
+	held *xdr.ScVal
 }
 
 func frozenHolder(t *testing.T) *frozen {
@@ -35,6 +37,11 @@ func frozenHolder(t *testing.T) *frozen {
 	}
 	f.server.Call = func(_, function string, args []xdr.ScVal) (xdr.ScVal, string) {
 		switch function {
+		case "held":
+			if f.held != nil {
+				return *f.held, ""
+			}
+			return fakerpc.Void(), ""
 		case "case_count":
 			return fakerpc.U64(2), ""
 		case "case":

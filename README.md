@@ -103,6 +103,14 @@ casefreeze release-late --contract C... --case 1 --holder G...
 Any account's key will do in `CASEFREEZE_HOLDER_KEY`: it only pays the network's fee. If it is too early, the command
 says until when, and sends nothing. A freeze under a court order never runs out: only two officers can release it.
 
+**A hold of the issuer's.** The issuer can say it has also stopped an account for a reason of its own
+([`hold`](#the-issuers-own-stop-hold-and-release-held)). The account then stays stopped for a short, set time after
+its last case closes. `status` says until when, and after that anyone can lift it:
+
+```sh
+casefreeze release-held --contract C... --holder G...
+```
+
 `status` exits 0 when no case is open and the holder can send, 1 for anything else and 2 when it could not check, so
 a wallet's support desk can use it in a script.
 
@@ -198,8 +206,8 @@ fingerprints go on chain, so keep the files. An `--order` needs two officers and
 | `CASEFREEZE_OFFICER_KEY` | `freeze`, `confirm`, `release`, `submit` |
 | `CASEFREEZE_SECOND_KEY` | `approve --sign`, and `freeze` with an order or `release` on one computer |
 | `CASEFREEZE_REVIEWER_KEY` | `decide`, and `approve --sign` when the token is given back |
-| `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, and `freeze` or `submit` if you hold it |
-| `CASEFREEZE_HOLDER_KEY` | `appeal`, and `release-late`, where any account's key will do |
+| `CASEFREEZE_ISSUER_KEY` | `setup`, `revoke`, `hold`, and `freeze` or `submit` if you hold it |
+| `CASEFREEZE_HOLDER_KEY` | `appeal`; and `release-late` and `release-held`, where any account's key will do |
 
 Keys are never taken on the command line, where shells keep a history, and never printed.
 
@@ -282,7 +290,8 @@ casefreeze decide --contract C... --case 1 --holder G... --decision answer.pdf -
   trustline deleted. It exits 1 when something is left to do.
 - Offers that a full revoke removed do not come back when the holder is released.
 - Closing the last case authorizes the account, even if the issuer had also stopped it with its own key for another
-  reason. The command says so, and the issuer has to stop it again.
+  reason. The command says so, and the issuer has to stop it again. A [hold](#the-issuers-own-stop-hold-and-release-held)
+  recorded before the close avoids that.
 - A rejected court order stays in force: only two officers can release it.
 - `decide --uphold` is refused on a case that has no order yet: there is nothing to judge.
 - After the reviewer's time to answer has passed, an appeal can still be accepted but not rejected, and anyone can
@@ -301,6 +310,27 @@ Run on testnet on 26 December 2026:
 | `decide` with no appeal, or with a key that is not the reviewer's | refused |
 | `decide --reject` | the case closed and the holder could pay again |
 | `decide --reject` on a court order | answer recorded, holder still frozen until two officers released |
+
+### The issuer's own stop: `hold` and `release-held`
+
+The issuer may stop an account with its own key for a reason that has nothing to do with the case. The token cannot
+tell the two apart, so closing the case would undo both. While a case is open, the issuer can record the other one:
+
+```sh
+casefreeze hold --contract C... --holder G... --reason other-reason.pdf
+```
+
+- It is signed with the issuer's key, and only the fingerprint of the document goes on the network.
+- When the holder's last case closes, the account stays stopped for as long as an emergency freeze lasts. The closing
+  command says so, with the date.
+- After that, anyone can lift it with `release-held`, and `watch` says that a hold is waiting to be lifted.
+- To stop the account for longer, open a case. A hold has no appeal, which is why it is short.
+- It needs a contract deployed from 2 January 2027 or later, and both commands are newer than v0.1.0, so
+  [build the newest code](#get-it). An older contract has no holds, and `status` shows none.
+
+Run on testnet on 2 January 2027 by `scripts/testnet-hold.sh`: after two officers released the case the holder still
+could not send, lifting the hold early was refused, and once the time had passed a stranger lifted it and the holder
+could send.
 
 ## A holder that is a contract
 
@@ -578,6 +608,7 @@ scripts/testnet-empty-line.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-cases.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-appeal.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-handback.sh path/to/casefreeze.wasm path/to/casefreeze-binary
+scripts/testnet-hold.sh path/to/casefreeze.wasm path/to/casefreeze-binary
 scripts/testnet-pool.sh path/to/casefreeze.wasm path/to/casefreeze-binary     # needs Go too
 ```
 
@@ -587,7 +618,8 @@ scripts/testnet-pool.sh path/to/casefreeze.wasm path/to/casefreeze-binary     # 
   such as a claimable balance that names a second person, are not reached
   ([what is not guaranteed](https://github.com/casefreeze/contracts/blob/main/docs/GUARANTEES.md)).
 - Closing the last case authorizes the account again, even if the issuer stopped it with its own key for a separate
-  reason while the case was open. The contract cannot tell the two apart, so the issuer has to stop it again.
+  reason while the case was open. The contract cannot tell the two apart, so the issuer has to record a
+  [hold](#the-issuers-own-stop-hold-and-release-held) before the close, or stop the account again after it.
 - `watch` reads every case ever opened, one at a time. This will be slow with many cases. `status` reads back from the
   newest until it has all of the holder's open cases.
 - A case is stored for 90 days from its last change, and there is no command to renew one. The kit passes on the

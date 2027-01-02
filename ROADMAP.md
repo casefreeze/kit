@@ -42,6 +42,9 @@
       1 January 2027)
 - [x] 2.23 Closing the last case says that a stop the issuer made for another reason is undone too, and has to be made
       again (unit tests, 2 January 2027)
+- [x] 2.24 `hold` and `release-held`, for a stop the issuer made for its own reason: closing the last case then leaves
+      the holder stopped for the emergency window, and `status`, `watch` and the closing message say so (contract 4.13;
+      unit tests and testnet, 2 January 2027)
 
 ## Next
 

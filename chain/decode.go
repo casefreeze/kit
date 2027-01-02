@@ -194,6 +194,19 @@ func decodeCase(v xdr.ScVal) (contract.Case, error) {
 	return c, nil
 }
 
+// decodeHold reads a hold that may not be there. Rust's None arrives as void.
+func decodeHold(v xdr.ScVal) (*contract.Hold, error) {
+	if v.Type == xdr.ScValTypeScvVoid {
+		return nil, nil
+	}
+	r := newRecord("hold", v)
+	hold := contract.Hold{Reason: r.fingerprint("reason"), Until: r.u64("until")}
+	if r.err != nil {
+		return nil, r.err
+	}
+	return &hold, nil
+}
+
 func addressString(v xdr.ScVal) (string, error) {
 	a, ok := v.GetAddress()
 	if !ok {

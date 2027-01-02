@@ -28,6 +28,8 @@ appeal   --case N --appeal FILE
          ask the reviewer to look at the case, once
 release-late --case N --holder G...
          lift a freeze whose time ran out: no order came, or no answer to the appeal
+release-held --holder G...
+         lift a hold of the issuer's whose time is over
 
 For the issuer, its officers and the reviewer:
 watch    say which open cases need a person (needs no key)
@@ -42,6 +44,9 @@ release  --case N --holder G...
          two officers close a case, on one computer
 decide   --case N --holder G... --decision FILE (--uphold | --reject)
          the reviewer answers an appeal
+hold     --holder G... --reason FILE
+         the issuer says it has also stopped a holder who is under a case, so that closing the case
+         leaves them stopped for the emergency window
 
 Each on their own computer, for an ordered freeze, a release, or giving the token back to its issuer:
 prepare          --officer G... --second G... --holder G... --reason FILE --order FILE [--court] --out FILE
@@ -59,8 +64,8 @@ Keys are read from the environment:
   CASEFREEZE_SECOND_KEY    approve --sign, and freeze with an order or release on one computer
   CASEFREEZE_REVIEWER_KEY  decide, and approve --sign for a hand-back; the reviewer's own key, or a
                            spare one on their account
-  CASEFREEZE_ISSUER_KEY    setup, revoke, and freeze or submit when you hold it
-  CASEFREEZE_HOLDER_KEY    appeal; and release-late, where any account's key will do
+  CASEFREEZE_ISSUER_KEY    setup, revoke, hold, and freeze or submit when you hold it
+  CASEFREEZE_HOLDER_KEY    appeal; and release-late and release-held, where any account's key will do
 
 Testnet only.
   watch  exit 0 nothing needs attention, 1 something does, 2 it could not check
@@ -94,6 +99,8 @@ func run(ctx context.Context, args []string, out, errs io.Writer) int {
 		"status":  runStatus,
 		"appeal":  runAppeal,
 
+		"hold":              runHold,
+		"release-held":      runReleaseHeld,
 		"release-late":      runReleaseLate,
 		"prepare-release":   runPrepareRelease,
 		"prepare-hand-back": runPrepareHandBack,
