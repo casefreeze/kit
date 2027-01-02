@@ -8,7 +8,7 @@
 # shellcheck source=testnet-common.sh
 . "$(cd "$(dirname "$0")" && pwd)/testnet-common.sh"
 
-holders="released won refused waiting withdrawn direct"
+holders="released won refused waiting withdrawn held direct"
 fund issuer one two three reviewer $holders
 ISSUER=$(addr issuer); ONE=$(addr one); TWO=$(addr two); REVIEWER=$(addr reviewer)
 cp "$WASM" casefreeze.wasm
@@ -49,9 +49,13 @@ echo "reason for example case 4" >reason4.txt
 run 0 freeze --holder "$(addr withdrawn)" --reason reason4.txt
 call one withdraw --officer "$ONE" --case_id 4
 ordered 5 waiting; appeal 5 waiting
+# The issuer stops this one for a reason of its own too, so the release leaves it stopped.
+ordered 6 held; echo "the issuer's own reason in example case 6" >other6.txt
+run 0 hold --holder "$(addr held)" --reason other6.txt
+run 0 release --case 6 --holder "$(addr held)"
 # The issuer's own key can still freeze with no case. The record shows that too.
 tx stellar tx new set-trustline-flags --source "$RUN-issuer" --trustor "$(addr direct)" --asset "DEMO:$ISSUER" \
   --clear-authorize --clear-authorize-to-maintain-liabilities
 echo "ok      the issuer froze one account with no case"
-echo "ok      5 cases, 2 open"
+echo "ok      6 cases, 2 open"
 echo "DONE $RULES"
