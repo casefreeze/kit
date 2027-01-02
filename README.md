@@ -32,9 +32,12 @@ cd kit && bash scripts/demo.sh
 It needs Linux or WSL with Go 1.26, Rust with the `wasm32v1-none` target and the Stellar CLI. It builds both programs
 first, so the first run takes longest. On 27 December 2026 a run took three and a half minutes.
 
-## The problem
+## Why this exists
 
-Very little happens by itself in [CaseFreeze](https://github.com/casefreeze/contracts). A freeze through Stellar's
+A Stellar token issuer can freeze a holder's money with one signed transaction, with no reason, end or appeal.
+[CaseFreeze](https://github.com/casefreeze/contracts) makes a freeze a case, and this is how people act on one.
+
+A contract only enforces rules, and very little happens by itself. A freeze through Stellar's
 asset contract leaves the holder's sell offers open until the issuer also sends a full revoke. An unconfirmed freeze
 stays until somebody lifts it. A holder with an empty trustline can delete it, and the freeze with it. An appeal waits
 until the reviewer answers. An issuer using its own key to go around
